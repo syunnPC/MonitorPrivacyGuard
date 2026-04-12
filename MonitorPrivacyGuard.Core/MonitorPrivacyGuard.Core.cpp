@@ -3,8 +3,12 @@
 #include <windows.h>
 #include <dwmapi.h>
 #include <objbase.h>
+#include <tlhelp32.h>
 
 #include <algorithm>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
 #include <cwctype>
 #include <filesystem>
 #include <map>
@@ -26,7 +30,11 @@ namespace
 {
 constexpr int DwmwaExtendedFrameBounds = 9;
 constexpr int DwmwaCloaked = 14;
+constexpr UINT PwRenderFullContent = 0x00000002;
 constexpr UINT_PTR EvaluationTimerId = 100;
+constexpr UINT EvaluationTimerPeriodMs = 250;
+constexpr UINT EvaluationIntervalMinMs = 80;
+constexpr UINT EvaluationIntervalMaxMs = 2000;
 constexpr UINT WmEvaluate = WM_APP + 1;
 constexpr wchar_t OverlayWindowClassName[] = L"MonitorPrivacyGuard.Core.Overlay";
 constexpr wchar_t EngineWindowClassName[] = L"MonitorPrivacyGuard.Core.Engine";
@@ -336,6 +344,35 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
     return path;
 }
 
+[[nodiscard]] std::wstring GetProcessImageName(DWORD processId)
+{
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE)
+    {
+        return {};
+    }
+
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    if (!Process32FirstW(snapshot, &entry))
+    {
+        CloseHandle(snapshot);
+        return {};
+    }
+
+    do
+    {
+        if (entry.th32ProcessID == processId)
+        {
+            CloseHandle(snapshot);
+            return entry.szExeFile;
+        }
+    } while (Process32NextW(snapshot, &entry));
+
+    CloseHandle(snapshot);
+    return {};
+}
+
 [[nodiscard]] NativeRect GetWindowBounds(HWND hwnd)
 {
     RECT rect{};
@@ -372,6 +409,81 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
     {
         return {};
     }
+}
+
+struct ChildProcessSearchContext
+{
+    DWORD HostProcessId{};
+    std::wstring ExecutablePath{};
+};
+
+BOOL CALLBACK ChildProcessEnumCallback(HWND hwnd, LPARAM lParam)
+{
+    auto* context = reinterpret_cast<ChildProcessSearchContext*>(lParam);
+    if (context == nullptr || hwnd == nullptr)
+    {
+        return TRUE;
+    }
+
+    DWORD processId = 0;
+    GetWindowThreadProcessId(hwnd, &processId);
+    if (processId == 0 || processId == context->HostProcessId || processId == GetCurrentProcessId())
+    {
+        return TRUE;
+    }
+
+    std::wstring executablePath = GetProcessImagePath(processId);
+    if (executablePath.empty())
+    {
+        executablePath = GetProcessImageName(processId);
+    }
+
+    if (executablePath.empty())
+    {
+        return TRUE;
+    }
+
+    context->ExecutablePath = std::move(executablePath);
+    return FALSE;
+}
+
+[[nodiscard]] bool IsApplicationFrameHostPath(std::wstring_view executablePath)
+{
+    return ToLower(GetFileStem(executablePath)) == L"applicationframehost";
+}
+
+[[nodiscard]] std::wstring GetHostedChildProcessImagePath(HWND hwnd, DWORD hostProcessId)
+{
+    ChildProcessSearchContext context{ hostProcessId, {} };
+    EnumChildWindows(hwnd, ChildProcessEnumCallback, reinterpret_cast<LPARAM>(&context));
+    return context.ExecutablePath;
+}
+
+[[nodiscard]] std::wstring ResolveWindowExecutablePath(HWND hwnd, DWORD processId)
+{
+    std::wstring executablePath = GetProcessImagePath(processId);
+    if (executablePath.empty())
+    {
+        executablePath = GetProcessImageName(processId);
+    }
+
+    if (IsApplicationFrameHostPath(executablePath))
+    {
+        std::wstring hostedPath = GetHostedChildProcessImagePath(hwnd, processId);
+        if (!hostedPath.empty())
+        {
+            return hostedPath;
+        }
+    }
+
+    return executablePath;
+}
+
+[[nodiscard]] std::wstring FormatRect(const NativeRect& rect)
+{
+    std::wstringstream stream;
+    stream << rect.Left << L',' << rect.Top << L' ' << rect.Width() << L'x' << rect.Height();
+    return stream.str();
 }
 
 class LogSink final
@@ -419,30 +531,28 @@ private:
 
 LogSink g_log;
 
+struct OverlayUpdate
+{
+    NativeRect Rect{};
+    EffectType Type{ EffectType::SolidFill };
+    EffectParameters Effect{};
+    HWND ProtectedWindow{};
+};
+
 class OverlayWindow final
 {
 public:
-    OverlayWindow(const NativeRect& rect, const EffectParameters& effect)
-        : m_rect{ rect },
-        m_color{ ParseColorRef(effect.SolidColor) },
-        m_opacity{ static_cast<BYTE>(std::clamp(effect.Opacity, 0, 255)) }
+    explicit OverlayWindow(const OverlayUpdate& update)
     {
         EnsureWindowClass();
-        constexpr DWORD extendedStyle = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT | WS_EX_TOPMOST;
-        m_hwnd = CreateWindowExW(extendedStyle, OverlayWindowClassName, L"Monitor Privacy Guard Overlay", WS_POPUP, rect.Left, rect.Top, rect.Width(), rect.Height(), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        constexpr DWORD extendedStyle = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT;
+        m_hwnd = CreateWindowExW(extendedStyle, OverlayWindowClassName, L"Monitor Privacy Guard Overlay", WS_POPUP, update.Rect.Left, update.Rect.Top, update.Rect.Width(), update.Rect.Height(), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (m_hwnd == nullptr)
         {
             throw std::runtime_error{ "CreateWindowExW failed" };
         }
 
-        {
-            std::scoped_lock lock{ s_colorMutex };
-            s_colors[m_hwnd] = m_color;
-        }
-
-        ApplyLayeredAttributes();
-        Show();
-        PaintNow();
+        Update(update);
     }
 
     OverlayWindow(const OverlayWindow&) = delete;
@@ -453,23 +563,176 @@ public:
         Destroy();
     }
 
-    void Update(const NativeRect& rect, const EffectParameters& effect)
+    void Update(const OverlayUpdate& update)
     {
-        m_rect = rect;
-        m_color = ParseColorRef(effect.SolidColor);
-        m_opacity = static_cast<BYTE>(std::clamp(effect.Opacity, 0, 255));
+        const bool needsFullRedraw = ShouldRedraw(update);
+        m_state = update;
+        m_color = ParseColorRef(m_state.Effect.SolidColor);
+        m_opacity = static_cast<BYTE>(std::clamp(m_state.Effect.Opacity, 0, 255));
+        m_blurRadius = std::max(0, m_state.Effect.BlurRadius);
 
+        const int width = m_state.Rect.Width();
+        const int height = m_state.Rect.Height();
+        if (width <= 0 || height <= 0)
         {
-            std::scoped_lock lock{ s_colorMutex };
-            s_colors[m_hwnd] = m_color;
+            Hide();
+            return;
         }
 
-        ApplyLayeredAttributes();
+        if (m_state.ProtectedWindow == nullptr || !IsWindow(m_state.ProtectedWindow))
+        {
+            Hide();
+            return;
+        }
+
+        if (!needsFullRedraw)
+        {
+            Show();
+            return;
+        }
+
+        std::vector<std::uint32_t> pixels;
+        RenderPixels(width, height, pixels);
+        ApplyLayeredPixels(width, height, pixels);
+        m_lastRenderTick = GetTickCount64();
         Show();
-        PaintNow();
     }
 
 private:
+    class GdiSurface final
+    {
+    public:
+        GdiSurface() = default;
+        GdiSurface(const GdiSurface&) = delete;
+        GdiSurface& operator=(const GdiSurface&) = delete;
+
+        ~GdiSurface()
+        {
+            Reset();
+        }
+
+        [[nodiscard]] bool Create(int width, int height)
+        {
+            Reset();
+            if (width <= 0 || height <= 0)
+            {
+                return false;
+            }
+
+            m_screenDc = GetDC(nullptr);
+            if (m_screenDc == nullptr)
+            {
+                return false;
+            }
+
+            m_memoryDc = CreateCompatibleDC(m_screenDc);
+            if (m_memoryDc == nullptr)
+            {
+                Reset();
+                return false;
+            }
+
+            BITMAPINFO bitmapInfo{};
+            bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bitmapInfo.bmiHeader.biWidth = width;
+            bitmapInfo.bmiHeader.biHeight = -height;
+            bitmapInfo.bmiHeader.biPlanes = 1;
+            bitmapInfo.bmiHeader.biBitCount = 32;
+            bitmapInfo.bmiHeader.biCompression = BI_RGB;
+
+            void* bits = nullptr;
+            m_bitmap = CreateDIBSection(m_screenDc, &bitmapInfo, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (m_bitmap == nullptr || bits == nullptr)
+            {
+                Reset();
+                return false;
+            }
+
+            m_previousBitmap = SelectObject(m_memoryDc, m_bitmap);
+            if (m_previousBitmap == nullptr || m_previousBitmap == HGDI_ERROR)
+            {
+                Reset();
+                return false;
+            }
+
+            m_bits = static_cast<std::uint32_t*>(bits);
+            m_width = width;
+            m_height = height;
+            return true;
+        }
+
+        void Reset() noexcept
+        {
+            if (m_memoryDc != nullptr && m_previousBitmap != nullptr && m_previousBitmap != HGDI_ERROR)
+            {
+                SelectObject(m_memoryDc, m_previousBitmap);
+            }
+
+            if (m_bitmap != nullptr)
+            {
+                DeleteObject(m_bitmap);
+            }
+
+            if (m_memoryDc != nullptr)
+            {
+                DeleteDC(m_memoryDc);
+            }
+
+            if (m_screenDc != nullptr)
+            {
+                ReleaseDC(nullptr, m_screenDc);
+            }
+
+            m_screenDc = nullptr;
+            m_memoryDc = nullptr;
+            m_bitmap = nullptr;
+            m_previousBitmap = nullptr;
+            m_bits = nullptr;
+            m_width = 0;
+            m_height = 0;
+        }
+
+        [[nodiscard]] HDC ScreenDc() const noexcept
+        {
+            return m_screenDc;
+        }
+
+        [[nodiscard]] HDC MemoryDc() const noexcept
+        {
+            return m_memoryDc;
+        }
+
+        [[nodiscard]] std::uint32_t* Bits() const noexcept
+        {
+            return m_bits;
+        }
+
+        [[nodiscard]] int Width() const noexcept
+        {
+            return m_width;
+        }
+
+        [[nodiscard]] int Height() const noexcept
+        {
+            return m_height;
+        }
+
+    private:
+        HDC m_screenDc{};
+        HDC m_memoryDc{};
+        HBITMAP m_bitmap{};
+        HGDIOBJ m_previousBitmap{};
+        std::uint32_t* m_bits{};
+        int m_width{};
+        int m_height{};
+    };
+
+    struct PseudoSourceWindow
+    {
+        HWND Hwnd{};
+        NativeRect Bounds{};
+    };
+
     static void EnsureWindowClass()
     {
         static bool isRegistered = false;
@@ -498,60 +761,624 @@ private:
 
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
     {
-        if (message == WM_PAINT)
+        if (message == WM_ERASEBKGND)
         {
-            PAINTSTRUCT paint{};
-            HDC hdc = BeginPaint(hwnd, &paint);
-            if (hdc != nullptr)
-            {
-                RECT clientRect{};
-                GetClientRect(hwnd, &clientRect);
-                COLORREF color = RGB(16, 16, 16);
-
-                {
-                    std::scoped_lock lock{ s_colorMutex };
-                    if (const auto iterator = s_colors.find(hwnd); iterator != s_colors.end())
-                    {
-                        color = iterator->second;
-                    }
-                }
-
-                HBRUSH brush = CreateSolidBrush(color);
-                if (brush != nullptr)
-                {
-                    FillRect(hdc, &clientRect, brush);
-                    DeleteObject(brush);
-                }
-            }
-
-            EndPaint(hwnd, &paint);
-            return 0;
-        }
-
-        if (message == WM_DESTROY)
-        {
-            std::scoped_lock lock{ s_colorMutex };
-            s_colors.erase(hwnd);
+            return 1;
         }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
-    void ApplyLayeredAttributes() const
+    [[nodiscard]] static NativeRect GetVirtualScreenBounds() noexcept
     {
-        SetLayeredWindowAttributes(m_hwnd, 0, m_opacity, LWA_ALPHA);
+        const int left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        const int top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        const int width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        return NativeRect{ left, top, left + width, top + height };
+    }
+
+    [[nodiscard]] static bool IsTopMostWindow(HWND hwnd) noexcept
+    {
+        if (hwnd == nullptr || !IsWindow(hwnd))
+        {
+            return false;
+        }
+
+        const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        return (style & WS_EX_TOPMOST) != 0;
+    }
+
+    [[nodiscard]] static bool IsOwnedOverlayWindow(HWND hwnd) noexcept
+    {
+        if (hwnd == nullptr || !IsWindow(hwnd))
+        {
+            return false;
+        }
+
+        wchar_t className[128]{};
+        return GetClassNameW(hwnd, className, 128) > 0 && std::wstring_view{ className } == OverlayWindowClassName;
+    }
+
+    [[nodiscard]] static HWND FindInsertAfterForProtectedWindow(HWND overlayWindow, HWND protectedWindow, bool protectedTopMost) noexcept
+    {
+        if (protectedWindow == nullptr || !IsWindow(protectedWindow))
+        {
+            return protectedTopMost ? HWND_TOPMOST : HWND_TOP;
+        }
+
+        for (HWND candidate = GetWindow(protectedWindow, GW_HWNDPREV); candidate != nullptr; candidate = GetWindow(candidate, GW_HWNDPREV))
+        {
+            if (candidate == overlayWindow || IsOwnedOverlayWindow(candidate))
+            {
+                continue;
+            }
+
+            if (IsTopMostWindow(candidate) == protectedTopMost)
+            {
+                return candidate;
+            }
+        }
+
+        return protectedTopMost ? HWND_TOPMOST : HWND_TOP;
+    }
+
+    [[nodiscard]] static bool IsOverlayAboveProtectedWindow(HWND overlayWindow, HWND protectedWindow) noexcept
+    {
+        if (overlayWindow == nullptr || protectedWindow == nullptr || !IsWindow(overlayWindow) || !IsWindow(protectedWindow))
+        {
+            return false;
+        }
+
+        for (HWND candidate = GetWindow(protectedWindow, GW_HWNDPREV); candidate != nullptr; candidate = GetWindow(candidate, GW_HWNDPREV))
+        {
+            if (candidate == overlayWindow)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [[nodiscard]] static std::uint32_t MakePixel(std::uint8_t blue, std::uint8_t green, std::uint8_t red, std::uint8_t alpha) noexcept
+    {
+        return static_cast<std::uint32_t>(blue)
+            | (static_cast<std::uint32_t>(green) << 8)
+            | (static_cast<std::uint32_t>(red) << 16)
+            | (static_cast<std::uint32_t>(alpha) << 24);
+    }
+
+    [[nodiscard]] static int GetBlue(std::uint32_t pixel) noexcept
+    {
+        return static_cast<int>(pixel & 0xFFu);
+    }
+
+    [[nodiscard]] static int GetGreen(std::uint32_t pixel) noexcept
+    {
+        return static_cast<int>((pixel >> 8) & 0xFFu);
+    }
+
+    [[nodiscard]] static int GetRed(std::uint32_t pixel) noexcept
+    {
+        return static_cast<int>((pixel >> 16) & 0xFFu);
+    }
+
+    static void CopySurfacePixels(const GdiSurface& surface, std::vector<std::uint32_t>& pixels)
+    {
+        const size_t pixelCount = static_cast<size_t>(surface.Width()) * static_cast<size_t>(surface.Height());
+        pixels.resize(pixelCount);
+        std::memcpy(pixels.data(), surface.Bits(), pixelCount * sizeof(std::uint32_t));
+    }
+
+    [[nodiscard]] static bool CaptureScreenPixels(const NativeRect& rect, int width, int height, std::vector<std::uint32_t>& pixels)
+    {
+        GdiSurface surface;
+        if (!surface.Create(width, height))
+        {
+            return false;
+        }
+
+        if (!BitBlt(surface.MemoryDc(), 0, 0, width, height, surface.ScreenDc(), rect.Left, rect.Top, SRCCOPY))
+        {
+            return false;
+        }
+
+        CopySurfacePixels(surface, pixels);
+        return true;
+    }
+
+    [[nodiscard]] static bool CaptureWindowPixels(HWND hwnd, const NativeRect& bounds, std::vector<std::uint32_t>& pixels)
+    {
+        const int width = bounds.Width();
+        const int height = bounds.Height();
+        if (width <= 0 || height <= 0 || hwnd == nullptr)
+        {
+            return false;
+        }
+
+        GdiSurface surface;
+        if (!surface.Create(width, height))
+        {
+            return false;
+        }
+
+        if (!PrintWindow(hwnd, surface.MemoryDc(), PwRenderFullContent) && !PrintWindow(hwnd, surface.MemoryDc(), 0))
+        {
+            return false;
+        }
+
+        CopySurfacePixels(surface, pixels);
+        return true;
+    }
+
+    struct DesktopSearchContext
+    {
+        HWND Host{};
+    };
+
+    static BOOL CALLBACK DesktopHostEnumCallback(HWND hwnd, LPARAM lParam)
+    {
+        auto* context = reinterpret_cast<DesktopSearchContext*>(lParam);
+        if (context == nullptr)
+        {
+            return TRUE;
+        }
+
+        if (FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr) != nullptr)
+        {
+            context->Host = hwnd;
+            return FALSE;
+        }
+
+        return TRUE;
+    }
+
+    [[nodiscard]] static HWND FindDesktopHostWindow()
+    {
+        DesktopSearchContext context{};
+        EnumWindows(DesktopHostEnumCallback, reinterpret_cast<LPARAM>(&context));
+        return context.Host;
+    }
+
+    [[nodiscard]] static bool CaptureDesktopPixels(const NativeRect& virtualScreenBounds, std::vector<std::uint32_t>& pixels)
+    {
+        auto tryCaptureWindow = [&](HWND hwnd) {
+            return hwnd != nullptr && CaptureWindowPixels(hwnd, virtualScreenBounds, pixels);
+            };
+
+        if (tryCaptureWindow(GetDesktopWindow()))
+        {
+            return true;
+        }
+
+        if (tryCaptureWindow(GetShellWindow()))
+        {
+            return true;
+        }
+
+        if (tryCaptureWindow(FindWindowW(L"Progman", nullptr)))
+        {
+            return true;
+        }
+
+        const HWND desktopHost = FindDesktopHostWindow();
+        if (desktopHost != nullptr)
+        {
+            if (tryCaptureWindow(desktopHost))
+            {
+                return true;
+            }
+
+            if (tryCaptureWindow(FindWindowExW(nullptr, desktopHost, L"WorkerW", nullptr)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    static void BlitPixels(const std::vector<std::uint32_t>& source, const NativeRect& sourceRect, std::vector<std::uint32_t>& destination, const NativeRect& destinationRect)
+    {
+        const NativeRect overlap = Intersect(sourceRect, destinationRect);
+        if (overlap.IsEmpty())
+        {
+            return;
+        }
+
+        const int sourceWidth = sourceRect.Width();
+        const int destinationWidth = destinationRect.Width();
+        const int copyWidth = overlap.Width();
+        const int copyHeight = overlap.Height();
+        const int sourceStartX = overlap.Left - sourceRect.Left;
+        const int sourceStartY = overlap.Top - sourceRect.Top;
+        const int destinationStartX = overlap.Left - destinationRect.Left;
+        const int destinationStartY = overlap.Top - destinationRect.Top;
+
+        for (int row = 0; row < copyHeight; ++row)
+        {
+            const size_t sourceIndex = static_cast<size_t>(sourceStartY + row) * static_cast<size_t>(sourceWidth) + static_cast<size_t>(sourceStartX);
+            const size_t destinationIndex = static_cast<size_t>(destinationStartY + row) * static_cast<size_t>(destinationWidth) + static_cast<size_t>(destinationStartX);
+            std::memcpy(destination.data() + destinationIndex, source.data() + sourceIndex, static_cast<size_t>(copyWidth) * sizeof(std::uint32_t));
+        }
+    }
+
+    static void ApplyTint(std::vector<std::uint32_t>& pixels, COLORREF tintColor, BYTE tintOpacity)
+    {
+        if (tintOpacity == 0)
+        {
+            return;
+        }
+
+        const int sourceWeight = 255 - static_cast<int>(tintOpacity);
+        const int tintWeight = static_cast<int>(tintOpacity);
+        const int tintBlue = static_cast<int>(GetBValue(tintColor));
+        const int tintGreen = static_cast<int>(GetGValue(tintColor));
+        const int tintRed = static_cast<int>(GetRValue(tintColor));
+
+        for (std::uint32_t& pixel : pixels)
+        {
+            const int blue = (GetBlue(pixel) * sourceWeight + tintBlue * tintWeight + 127) / 255;
+            const int green = (GetGreen(pixel) * sourceWeight + tintGreen * tintWeight + 127) / 255;
+            const int red = (GetRed(pixel) * sourceWeight + tintRed * tintWeight + 127) / 255;
+            pixel = (pixel & 0xFF000000u) | (MakePixel(static_cast<std::uint8_t>(blue), static_cast<std::uint8_t>(green), static_cast<std::uint8_t>(red), 0) & 0x00FFFFFFu);
+        }
+    }
+
+    static void SetAlpha(std::vector<std::uint32_t>& pixels, BYTE alpha)
+    {
+        for (std::uint32_t& pixel : pixels)
+        {
+            pixel = (pixel & 0x00FFFFFFu) | (static_cast<std::uint32_t>(alpha) << 24);
+        }
+    }
+
+    [[nodiscard]] static BYTE GetEffectTintOpacity(BYTE opacity) noexcept
+    {
+        const int calculated = std::clamp(static_cast<int>(opacity) / 3, 0, 96);
+        return static_cast<BYTE>(calculated);
+    }
+
+    static void ApplyBoxBlur(std::vector<std::uint32_t>& pixels, int width, int height, int radius)
+    {
+        if (radius <= 0 || width <= 1 || height <= 1)
+        {
+            return;
+        }
+
+        const int clampedRadius = std::clamp(radius, 1, 128);
+        const int kernelSize = clampedRadius * 2 + 1;
+        std::vector<std::uint32_t> temporary(pixels.size(), 0);
+
+        for (int y = 0; y < height; ++y)
+        {
+            int sumBlue = 0;
+            int sumGreen = 0;
+            int sumRed = 0;
+
+            for (int offset = -clampedRadius; offset <= clampedRadius; ++offset)
+            {
+                const int sampleX = std::clamp(offset, 0, width - 1);
+                const size_t sampleIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(sampleX);
+                const std::uint32_t sample = pixels[sampleIndex];
+                sumBlue += GetBlue(sample);
+                sumGreen += GetGreen(sample);
+                sumRed += GetRed(sample);
+            }
+
+            for (int x = 0; x < width; ++x)
+            {
+                const size_t destinationIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                temporary[destinationIndex] = MakePixel(
+                    static_cast<std::uint8_t>(sumBlue / kernelSize),
+                    static_cast<std::uint8_t>(sumGreen / kernelSize),
+                    static_cast<std::uint8_t>(sumRed / kernelSize),
+                    255);
+
+                const int removeX = std::clamp(x - clampedRadius, 0, width - 1);
+                const int addX = std::clamp(x + clampedRadius + 1, 0, width - 1);
+                const size_t removeIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(removeX);
+                const size_t addIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(addX);
+                const std::uint32_t removeSample = pixels[removeIndex];
+                const std::uint32_t addSample = pixels[addIndex];
+                sumBlue += GetBlue(addSample) - GetBlue(removeSample);
+                sumGreen += GetGreen(addSample) - GetGreen(removeSample);
+                sumRed += GetRed(addSample) - GetRed(removeSample);
+            }
+        }
+
+        for (int x = 0; x < width; ++x)
+        {
+            int sumBlue = 0;
+            int sumGreen = 0;
+            int sumRed = 0;
+
+            for (int offset = -clampedRadius; offset <= clampedRadius; ++offset)
+            {
+                const int sampleY = std::clamp(offset, 0, height - 1);
+                const size_t sampleIndex = static_cast<size_t>(sampleY) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                const std::uint32_t sample = temporary[sampleIndex];
+                sumBlue += GetBlue(sample);
+                sumGreen += GetGreen(sample);
+                sumRed += GetRed(sample);
+            }
+
+            for (int y = 0; y < height; ++y)
+            {
+                const size_t destinationIndex = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                pixels[destinationIndex] = MakePixel(
+                    static_cast<std::uint8_t>(sumBlue / kernelSize),
+                    static_cast<std::uint8_t>(sumGreen / kernelSize),
+                    static_cast<std::uint8_t>(sumRed / kernelSize),
+                    255);
+
+                const int removeY = std::clamp(y - clampedRadius, 0, height - 1);
+                const int addY = std::clamp(y + clampedRadius + 1, 0, height - 1);
+                const size_t removeIndex = static_cast<size_t>(removeY) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                const size_t addIndex = static_cast<size_t>(addY) * static_cast<size_t>(width) + static_cast<size_t>(x);
+                const std::uint32_t removeSample = temporary[removeIndex];
+                const std::uint32_t addSample = temporary[addIndex];
+                sumBlue += GetBlue(addSample) - GetBlue(removeSample);
+                sumGreen += GetGreen(addSample) - GetGreen(removeSample);
+                sumRed += GetRed(addSample) - GetRed(removeSample);
+            }
+        }
+    }
+
+    [[nodiscard]] static bool IsPseudoSourceWindow(HWND hwnd, HWND protectedWindow)
+    {
+        if (hwnd == nullptr || hwnd == protectedWindow || !IsWindow(hwnd) || !IsWindowVisible(hwnd) || IsIconic(hwnd) || IsCloaked(hwnd))
+        {
+            return false;
+        }
+
+        if (GetAncestor(hwnd, GA_ROOT) != hwnd)
+        {
+            return false;
+        }
+
+        wchar_t className[128]{};
+        if (GetClassNameW(hwnd, className, 128) > 0)
+        {
+            const std::wstring_view classNameView{ className };
+            if (classNameView == OverlayWindowClassName || classNameView == EngineWindowClassName)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    [[nodiscard]] static std::vector<PseudoSourceWindow> EnumeratePseudoSourceWindows(HWND protectedWindow)
+    {
+        std::vector<PseudoSourceWindow> windows;
+        if (protectedWindow == nullptr)
+        {
+            return windows;
+        }
+
+        for (HWND hwnd = GetWindow(protectedWindow, GW_HWNDNEXT); hwnd != nullptr; hwnd = GetWindow(hwnd, GW_HWNDNEXT))
+        {
+            if (!IsPseudoSourceWindow(hwnd, protectedWindow))
+            {
+                continue;
+            }
+
+            const NativeRect bounds = GetWindowBounds(hwnd);
+            if (bounds.IsEmpty())
+            {
+                continue;
+            }
+
+            windows.push_back(PseudoSourceWindow{ hwnd, bounds });
+        }
+
+        return windows;
+    }
+
+    void RenderSolidFill(int width, int height, std::vector<std::uint32_t>& pixels) const
+    {
+        const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+        const std::uint32_t color = MakePixel(static_cast<std::uint8_t>(GetBValue(m_color)), static_cast<std::uint8_t>(GetGValue(m_color)), static_cast<std::uint8_t>(GetRValue(m_color)), m_opacity);
+        pixels.assign(pixelCount, color);
+    }
+
+    void RenderBlur(int width, int height, std::vector<std::uint32_t>& pixels) const
+    {
+        const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+        const std::uint32_t fallbackColor = MakePixel(static_cast<std::uint8_t>(GetBValue(m_color)), static_cast<std::uint8_t>(GetGValue(m_color)), static_cast<std::uint8_t>(GetRValue(m_color)), 0xFF);
+        pixels.assign(pixelCount, fallbackColor);
+
+        bool hasBasePixels = false;
+        const NativeRect protectedBounds = GetWindowBounds(m_state.ProtectedWindow);
+        if (!protectedBounds.IsEmpty())
+        {
+            std::vector<std::uint32_t> protectedPixels;
+            if (CaptureWindowPixels(m_state.ProtectedWindow, protectedBounds, protectedPixels))
+            {
+                BlitPixels(protectedPixels, protectedBounds, pixels, m_state.Rect);
+                hasBasePixels = true;
+            }
+        }
+
+        if (!hasBasePixels && CaptureScreenPixels(m_state.Rect, width, height, pixels))
+        {
+            hasBasePixels = true;
+        }
+
+        if (!hasBasePixels)
+        {
+            RenderSolidFill(width, height, pixels);
+            return;
+        }
+
+        ApplyBoxBlur(pixels, width, height, m_blurRadius);
+        ApplyTint(pixels, m_color, GetEffectTintOpacity(m_opacity));
+        SetAlpha(pixels, m_opacity);
+    }
+
+    void RenderPseudoTransparent(int width, int height, std::vector<std::uint32_t>& pixels) const
+    {
+        const size_t pixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+        const std::uint32_t fallback = MakePixel(static_cast<std::uint8_t>(GetBValue(m_color)), static_cast<std::uint8_t>(GetGValue(m_color)), static_cast<std::uint8_t>(GetRValue(m_color)), 0xFF);
+        pixels.assign(pixelCount, fallback);
+
+        bool hasBasePixels = false;
+
+        const NativeRect virtualScreenBounds = GetVirtualScreenBounds();
+        if (!virtualScreenBounds.IsEmpty())
+        {
+            std::vector<std::uint32_t> desktopPixels;
+            if (CaptureDesktopPixels(virtualScreenBounds, desktopPixels))
+            {
+                BlitPixels(desktopPixels, virtualScreenBounds, pixels, m_state.Rect);
+                hasBasePixels = true;
+            }
+        }
+
+        if (!hasBasePixels)
+        {
+            std::vector<std::uint32_t> screenPixels;
+            if (CaptureScreenPixels(m_state.Rect, width, height, screenPixels))
+            {
+                pixels = std::move(screenPixels);
+                hasBasePixels = true;
+            }
+        }
+
+        const std::vector<PseudoSourceWindow> sourceWindows = EnumeratePseudoSourceWindows(m_state.ProtectedWindow);
+        for (auto iterator = sourceWindows.rbegin(); iterator != sourceWindows.rend(); ++iterator)
+        {
+            if (Intersect(iterator->Bounds, m_state.Rect).IsEmpty())
+            {
+                continue;
+            }
+
+            std::vector<std::uint32_t> windowPixels;
+            if (CaptureWindowPixels(iterator->Hwnd, iterator->Bounds, windowPixels))
+            {
+                BlitPixels(windowPixels, iterator->Bounds, pixels, m_state.Rect);
+            }
+        }
+
+        ApplyTint(pixels, m_color, GetEffectTintOpacity(m_opacity));
+        SetAlpha(pixels, m_opacity);
+    }
+
+    void RenderPixels(int width, int height, std::vector<std::uint32_t>& pixels) const
+    {
+        switch (m_state.Type)
+        {
+        case EffectType::SolidFill:
+            RenderSolidFill(width, height, pixels);
+            break;
+        case EffectType::Blur:
+            RenderBlur(width, height, pixels);
+            break;
+        case EffectType::PseudoTransparentExperimental:
+            RenderPseudoTransparent(width, height, pixels);
+            break;
+        default:
+            RenderSolidFill(width, height, pixels);
+            break;
+        }
+    }
+
+    void ApplyLayeredPixels(int width, int height, const std::vector<std::uint32_t>& pixels) const
+    {
+        const size_t requiredPixelCount = static_cast<size_t>(width) * static_cast<size_t>(height);
+        if (pixels.size() != requiredPixelCount)
+        {
+            throw std::runtime_error{ "Invalid overlay pixel size" };
+        }
+
+        GdiSurface surface;
+        if (!surface.Create(width, height))
+        {
+            throw std::runtime_error{ "CreateDIBSection failed" };
+        }
+
+        std::memcpy(surface.Bits(), pixels.data(), requiredPixelCount * sizeof(std::uint32_t));
+
+        POINT destinationPoint{ m_state.Rect.Left, m_state.Rect.Top };
+        POINT sourcePoint{ 0, 0 };
+        SIZE windowSize{ width, height };
+        BLENDFUNCTION blendFunction{};
+        blendFunction.BlendOp = AC_SRC_OVER;
+        blendFunction.BlendFlags = 0;
+        blendFunction.SourceConstantAlpha = 255;
+        blendFunction.AlphaFormat = AC_SRC_ALPHA;
+
+        if (!UpdateLayeredWindow(m_hwnd, surface.ScreenDc(), &destinationPoint, &windowSize, surface.MemoryDc(), &sourcePoint, 0, &blendFunction, ULW_ALPHA))
+        {
+            throw std::runtime_error{ "UpdateLayeredWindow failed" };
+        }
     }
 
     void Show() const
     {
-        SetWindowPos(m_hwnd, HWND_TOPMOST, m_rect.Left, m_rect.Top, m_rect.Width(), m_rect.Height(), SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        const bool protectedTopMost = IsTopMostWindow(m_state.ProtectedWindow);
+        HWND insertAfter = FindInsertAfterForProtectedWindow(m_hwnd, m_state.ProtectedWindow, protectedTopMost);
+        const BOOL positioned = SetWindowPos(
+            m_hwnd,
+            insertAfter,
+            m_state.Rect.Left,
+            m_state.Rect.Top,
+            m_state.Rect.Width(),
+            m_state.Rect.Height(),
+            SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
+        if (!positioned || !IsOverlayAboveProtectedWindow(m_hwnd, m_state.ProtectedWindow))
+        {
+            g_log.Write(LogLevel::Warning, L"Overlay", L"オーバーレイの Z オーダー更新に失敗しました");
+        }
+
         ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
     }
 
-    void PaintNow() const
+    [[nodiscard]] bool IsSameUpdate(const OverlayUpdate& update) const noexcept
     {
-        InvalidateRect(m_hwnd, nullptr, TRUE);
-        UpdateWindow(m_hwnd);
+        return m_state.Rect.Left == update.Rect.Left
+            && m_state.Rect.Top == update.Rect.Top
+            && m_state.Rect.Right == update.Rect.Right
+            && m_state.Rect.Bottom == update.Rect.Bottom
+            && m_state.Type == update.Type
+            && m_state.ProtectedWindow == update.ProtectedWindow
+            && m_state.Effect.SolidColor == update.Effect.SolidColor
+            && m_state.Effect.Opacity == update.Effect.Opacity
+            && m_state.Effect.BlurRadius == update.Effect.BlurRadius;
+    }
+
+    [[nodiscard]] bool ShouldRedraw(const OverlayUpdate& update) const noexcept
+    {
+        if (m_lastRenderTick == 0)
+        {
+            return true;
+        }
+
+        if (update.Type == EffectType::SolidFill)
+        {
+            return m_state.Type != update.Type
+                || m_state.Rect.Width() != update.Rect.Width()
+                || m_state.Rect.Height() != update.Rect.Height()
+                || m_state.ProtectedWindow != update.ProtectedWindow
+                || m_state.Effect.SolidColor != update.Effect.SolidColor
+                || m_state.Effect.Opacity != update.Effect.Opacity;
+        }
+
+        const ULONGLONG now = GetTickCount64();
+        if (!IsSameUpdate(update))
+        {
+            return now - m_lastRenderTick >= 80;
+        }
+
+        return now - m_lastRenderTick >= 300;
+    }
+
+    void Hide() const
+    {
+        ShowWindow(m_hwnd, SW_HIDE);
     }
 
     void Destroy() noexcept
@@ -564,16 +1391,12 @@ private:
     }
 
     HWND m_hwnd{};
-    NativeRect m_rect{};
-    COLORREF m_color{};
-    BYTE m_opacity{};
-
-    static std::mutex s_colorMutex;
-    static std::unordered_map<HWND, COLORREF> s_colors;
+    OverlayUpdate m_state{};
+    COLORREF m_color{ RGB(16, 16, 16) };
+    BYTE m_opacity{ 230 };
+    int m_blurRadius{ 24 };
+    ULONGLONG m_lastRenderTick{};
 };
-
-std::mutex OverlayWindow::s_colorMutex;
-std::unordered_map<HWND, COLORREF> OverlayWindow::s_colors;
 
 class ProtectionEngine final
 {
@@ -596,7 +1419,8 @@ public:
 
         m_hook = SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_LOCATIONCHANGE, nullptr, WinEventProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         g_log.Write(m_hook == nullptr ? LogLevel::Warning : LogLevel::Info, L"WindowTracking", m_hook == nullptr ? L"WinEvent hook の開始に失敗しました。タイマー評価で追従します。" : L"WinEvent hook を開始しました");
-        SetTimer(m_messageWindow, EvaluationTimerId, 1000, nullptr);
+        m_foregroundHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, WinEventProc, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        SetTimer(m_messageWindow, EvaluationTimerId, m_evaluationIntervalMs, nullptr);
         m_isStarted = true;
         PostEvaluate();
         return 0;
@@ -611,6 +1435,12 @@ public:
             m_hook = nullptr;
         }
 
+        if (m_foregroundHook != nullptr)
+        {
+            UnhookWinEvent(m_foregroundHook);
+            m_foregroundHook = nullptr;
+        }
+
         if (m_messageWindow != nullptr)
         {
             KillTimer(m_messageWindow, EvaluationTimerId);
@@ -618,6 +1448,8 @@ public:
             m_messageWindow = nullptr;
         }
 
+        m_isEvaluateMessageQueued.store(false);
+        m_hasPendingEvaluation.store(false);
         m_overlays.clear();
         m_isStarted = false;
         return 0;
@@ -628,6 +1460,19 @@ public:
         std::scoped_lock lock{ m_mutex };
         m_isProtectionEnabled = isEnabled;
         PostEvaluate();
+    }
+
+    void SetEvaluationInterval(int intervalMs)
+    {
+        const UINT clampedInterval = static_cast<UINT>(std::clamp(intervalMs, static_cast<int>(EvaluationIntervalMinMs), static_cast<int>(EvaluationIntervalMaxMs)));
+
+        std::scoped_lock lock{ m_mutex };
+        m_evaluationIntervalMs = clampedInterval;
+        if (m_messageWindow != nullptr)
+        {
+            KillTimer(m_messageWindow, EvaluationTimerId);
+            SetTimer(m_messageWindow, EvaluationTimerId, m_evaluationIntervalMs, nullptr);
+        }
     }
 
     void ClearRules()
@@ -747,20 +1592,32 @@ public:
 
     void EvaluateFromMessage()
     {
-        if (!m_mutex.try_lock())
         {
-            return;
+            std::scoped_lock lock{ m_mutex };
+            m_isEvaluateMessageQueued.store(false);
+            EvaluateCore();
         }
 
-        std::unique_lock lock{ m_mutex, std::adopt_lock };
-        EvaluateCore();
+        if (m_hasPendingEvaluation.exchange(false))
+        {
+            PostEvaluate();
+        }
     }
 
     void PostEvaluate()
     {
-        if (m_messageWindow != nullptr)
+        if (m_messageWindow == nullptr)
+        {
+            return;
+        }
+
+        if (!m_isEvaluateMessageQueued.exchange(true))
         {
             PostMessageW(m_messageWindow, WmEvaluate, 0, 0);
+        }
+        else
+        {
+            m_hasPendingEvaluation.store(true);
         }
     }
 
@@ -798,19 +1655,21 @@ private:
         }
 
         std::wstring title = GetWindowTitle(hwnd);
-        if (title.empty())
-        {
-            return std::nullopt;
-        }
-
         NativeRect bounds = GetWindowBounds(hwnd);
-        std::wstring executablePath = GetProcessImagePath(processId);
+        std::wstring executablePath = ResolveWindowExecutablePath(hwnd, processId);
+
         if (bounds.IsEmpty() || executablePath.empty())
         {
             return std::nullopt;
         }
 
-        return RunningWindowInfo{ hwnd, static_cast<int>(processId), executablePath, GetFileStem(executablePath), title, bounds };
+        std::wstring displayName = GetFileStem(executablePath);
+        if (displayName.empty())
+        {
+            displayName = executablePath;
+        }
+
+        return RunningWindowInfo{ hwnd, static_cast<int>(processId), executablePath, displayName, title, bounds };
     }
 
     [[nodiscard]] static std::vector<RunningWindowInfo> EnumerateWindows()
@@ -895,9 +1754,14 @@ private:
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
-    static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD, HWND hwnd, LONG objectId, LONG, DWORD, DWORD)
+    static void CALLBACK WinEventProc(HWINEVENTHOOK, DWORD eventType, HWND hwnd, LONG objectId, LONG, DWORD, DWORD)
     {
-        if (objectId == OBJID_WINDOW && hwnd != nullptr && s_engine != nullptr)
+        if (s_engine == nullptr || hwnd == nullptr)
+        {
+            return;
+        }
+
+        if ((eventType == EVENT_SYSTEM_FOREGROUND && IsWindow(hwnd)) || objectId == OBJID_WINDOW)
         {
             s_engine->PostEvaluate();
         }
@@ -932,9 +1796,20 @@ private:
     [[nodiscard]] const AppRule* FindRule(const std::vector<AppRule>& rules, std::wstring_view executablePath) const
     {
         const std::wstring normalizedPath = NormalizePath(executablePath);
+        const std::wstring executableName = ToLower(GetFileStem(executablePath));
         for (const AppRule& rule : rules)
         {
-            if (rule.IsEnabled && NormalizePath(rule.ExecutablePath) == normalizedPath)
+            if (!rule.IsEnabled)
+            {
+                continue;
+            }
+
+            if (!normalizedPath.empty() && NormalizePath(rule.ExecutablePath) == normalizedPath)
+            {
+                return &rule;
+            }
+
+            if (!executableName.empty() && ToLower(GetFileStem(rule.ExecutablePath)) == executableName)
             {
                 return &rule;
             }
@@ -968,8 +1843,34 @@ private:
         const std::vector<AppRule> rules = m_rules;
         const std::vector<ScreenDescriptor> screens = EnumerateScreens();
         const std::vector<RunningWindowInfo> windows = EnumerateWindows();
-        std::map<std::wstring, std::pair<NativeRect, EffectParameters>> overlayUpdates;
+        std::map<std::wstring, OverlayUpdate> overlayUpdates;
         std::vector<ProtectedWindowStatus> statuses;
+
+#ifdef _DEBUG
+        std::wstringstream debugEvaluation;
+        debugEvaluation << L"rules=" << rules.size() << L" screens=[";
+        for (size_t index = 0; index < screens.size(); ++index)
+        {
+            if (index > 0)
+            {
+                debugEvaluation << L"; ";
+            }
+
+            debugEvaluation << screens[index].ScreenId << L'=' << FormatRect(screens[index].Bounds) << L'/' << screens[index].RawDeviceName;
+        }
+
+        debugEvaluation << L"] windows=[";
+        for (size_t index = 0; index < windows.size(); ++index)
+        {
+            if (index > 0)
+            {
+                debugEvaluation << L", ";
+            }
+
+            debugEvaluation << GetFileStem(windows[index].ExecutablePath);
+        }
+        debugEvaluation << L']';
+#endif
 
         for (const RunningWindowInfo& window : windows)
         {
@@ -982,11 +1883,36 @@ private:
             const NativeRect bounds = GetWindowBounds(window.Hwnd);
             if (bounds.IsEmpty())
             {
+#ifdef _DEBUG
+                debugEvaluation << L" | matched-empty hwnd=0x" << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << std::dec
+                    << L" exe=" << window.ExecutablePath << L" rule=" << rule->RuleId;
+#endif
                 continue;
             }
 
             std::vector<std::wstring> intersectingScreens;
-            for (const ScreenDescriptor& screen : GetForbiddenScreens(*rule, screens))
+            const std::vector<ScreenDescriptor> forbiddenScreens = GetForbiddenScreens(*rule, screens);
+
+#ifdef _DEBUG
+            debugEvaluation << L" | matched hwnd=0x" << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << std::dec
+                << L" exe=" << window.ExecutablePath
+                << L" rule=" << rule->RuleId
+                << L" bounds=" << FormatRect(bounds)
+                << L" forbidden=[";
+            for (size_t index = 0; index < forbiddenScreens.size(); ++index)
+            {
+                if (index > 0)
+                {
+                    debugEvaluation << L',';
+                }
+
+                debugEvaluation << forbiddenScreens[index].ScreenId;
+            }
+            debugEvaluation << L"] intersections=[";
+            bool hasDebugIntersection = false;
+#endif
+
+            for (const ScreenDescriptor& screen : forbiddenScreens)
             {
                 const NativeRect intersection = Intersect(bounds, screen.Bounds);
                 if (intersection.IsEmpty())
@@ -994,20 +1920,27 @@ private:
                     continue;
                 }
 
+#ifdef _DEBUG
+                if (hasDebugIntersection)
+                {
+                    debugEvaluation << L", ";
+                }
+                hasDebugIntersection = true;
+                debugEvaluation << screen.ScreenId << L':' << FormatRect(intersection);
+#endif
+
                 intersectingScreens.push_back(screen.ScreenId);
                 std::wstringstream key;
                 key << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << L':' << rule->RuleId << L':' << screen.ScreenId;
-                overlayUpdates[key.str()] = { intersection, rule->Effect };
+                overlayUpdates[key.str()] = OverlayUpdate{ intersection, rule->RuleEffectType, rule->Effect, window.Hwnd };
             }
+
+#ifdef _DEBUG
+            debugEvaluation << L']';
+#endif
 
             if (!intersectingScreens.empty())
             {
-                if (rule->RuleEffectType != EffectType::SolidFill && !m_fallbackLoggedRuleIds.contains(rule->RuleId))
-                {
-                    m_fallbackLoggedRuleIds.insert(rule->RuleId);
-                    g_log.Write(LogLevel::Warning, L"Effect", L"選択された効果は MVP では単色塗りへフォールバックします", rule->RuleId, window.Hwnd, window.ProcessId);
-                }
-
                 statuses.push_back(ProtectedWindowStatus{ rule->RuleId, window.ProcessId, window.Hwnd, window.WindowTitle, bounds, std::move(intersectingScreens), rule->RuleEffectType });
             }
         }
@@ -1023,32 +1956,71 @@ private:
             {
                 if (auto iterator = m_overlays.find(key); iterator != m_overlays.end())
                 {
-                    iterator->second->Update(update.first, update.second);
+                    iterator->second->Update(update);
                 }
                 else
                 {
-                    m_overlays[key] = std::make_unique<OverlayWindow>(update.first, update.second);
+                    m_overlays[key] = std::make_unique<OverlayWindow>(update);
                 }
+            }
+            catch (const std::exception& exception)
+            {
+                std::wstring message = L"オーバーレイの生成または更新に失敗しました: ";
+                const char* what = exception.what();
+                message.append(what, what + std::strlen(what));
+                g_log.Write(LogLevel::Error, L"Overlay", message);
             }
             catch (...)
             {
-                g_log.Write(LogLevel::Error, L"Overlay", L"オーバーレイの生成または更新に失敗しました");
+                g_log.Write(LogLevel::Error, L"Overlay", L"オーバーレイの生成または更新に失敗しました: unknown exception");
             }
         }
 
+#ifdef _DEBUG
+        debugEvaluation << L" overlays=" << overlayUpdates.size() << L" tracked=" << statuses.size();
+        WriteDebugEvaluationIfChanged(debugEvaluation.str());
+#endif
+
         m_snapshot = EngineSnapshot{ static_cast<int>(rules.size()), static_cast<int>(statuses.size()), static_cast<int>(m_overlays.size()), g_log.LastError(), std::move(statuses) };
     }
+
+#ifdef _DEBUG
+    void WriteDebugEvaluationIfChanged(const std::wstring& message)
+    {
+        const ULONGLONG now = GetTickCount64();
+        if (message == m_lastDebugEvaluationMessage)
+        {
+            return;
+        }
+
+        if (now - m_lastDebugEvaluationTick < 500)
+        {
+            return;
+        }
+
+        m_lastDebugEvaluationMessage = message;
+        m_lastDebugEvaluationTick = now;
+        g_log.Write(LogLevel::Trace, L"DebugEvaluation", message);
+    }
+#endif
 
     mutable std::mutex m_mutex;
     bool m_isStarted{};
     bool m_isProtectionEnabled{ true };
     HWND m_messageWindow{};
     HWINEVENTHOOK m_hook{};
+    HWINEVENTHOOK m_foregroundHook{};
+    UINT m_evaluationIntervalMs{ EvaluationTimerPeriodMs };
     int m_topologyGeneration{};
     std::vector<AppRule> m_rules{};
-    std::set<std::wstring> m_fallbackLoggedRuleIds{};
+    std::atomic_bool m_isEvaluateMessageQueued{ false };
+    std::atomic_bool m_hasPendingEvaluation{ false };
     std::map<std::wstring, std::unique_ptr<OverlayWindow>> m_overlays{};
     EngineSnapshot m_snapshot{};
+#ifdef _DEBUG
+    std::wstring m_lastDebugEvaluationMessage{};
+    ULONGLONG m_lastDebugEvaluationTick{};
+#endif
 
 public:
     static ProtectionEngine* s_engine;
@@ -1123,6 +2095,12 @@ int __stdcall MpgSetLogCallback(MpgLogCallback callback)
 int __stdcall MpgSetProtectionEnabled(int isEnabled)
 {
     g_engine.SetProtectionEnabled(isEnabled != 0);
+    return 0;
+}
+
+int __stdcall MpgSetEvaluationInterval(int intervalMs)
+{
+    g_engine.SetEvaluationInterval(intervalMs);
     return 0;
 }
 

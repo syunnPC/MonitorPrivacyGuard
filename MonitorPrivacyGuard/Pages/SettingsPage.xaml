@@ -89,6 +89,32 @@
                             <ComboBoxItem Content="完全に終了" />
                         </ComboBox>
                     </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="260" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock FontWeight="SemiBold" Text="追従スピード" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="ウィンドウ移動/サイズ変更への追従間隔を選択します。" />
+                        </StackPanel>
+
+                        <ComboBox
+                            x:Name="TrackingSpeedComboBox"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="TrackingSpeedComboBox_SelectionChanged">
+                            <ComboBoxItem Content="最速 (100ms)" />
+                            <ComboBoxItem Content="高速 (150ms)" />
+                            <ComboBoxItem Content="標準 (250ms)" />
+                            <ComboBoxItem Content="省電力 (500ms)" />
+                            <ComboBoxItem Content="低負荷 (1000ms)" />
+                        </ComboBox>
+                    </Grid>
                 </StackPanel>
             </Border>
 

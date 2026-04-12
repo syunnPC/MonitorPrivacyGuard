@@ -44,6 +44,7 @@ public sealed partial class RulesPage : Page
         EffectTypeComboBox.SelectedIndex = 0;
         ColorTextBox.Text = "#101010";
         OpacitySlider.Value = 230;
+        BlurRadiusSlider.Value = 24;
         ScreenListView.SelectedItems.Clear();
         UpdateColorPreview("#101010");
     }
@@ -116,6 +117,7 @@ public sealed partial class RulesPage : Page
         rule.EffectType = (EffectType)Math.Max(0, EffectTypeComboBox.SelectedIndex);
         rule.EffectParameters.SolidColor = string.IsNullOrWhiteSpace(ColorTextBox.Text) ? "#101010" : ColorTextBox.Text.Trim();
         rule.EffectParameters.Opacity = (byte)Math.Clamp((int)Math.Round(OpacitySlider.Value), 0, 255);
+        rule.EffectParameters.BlurRadius = Math.Clamp((int)Math.Round(BlurRadiusSlider.Value), 0, 128);
         rule.TargetScreens = ScreenListView.SelectedItems.OfType<ScreenDescriptor>()
             .Select(screen => screen.ScreenId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -144,6 +146,14 @@ public sealed partial class RulesPage : Page
         }
     }
 
+    private void BlurRadiusSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (BlurRadiusLabel is not null)
+        {
+            BlurRadiusLabel.Text = $"ぼかし半径: {(int)Math.Round(e.NewValue)}";
+        }
+    }
+
     private void ColorTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         UpdateColorPreview(ColorTextBox.Text.Trim());
@@ -157,6 +167,7 @@ public sealed partial class RulesPage : Page
         EffectTypeComboBox.SelectedIndex = (int)rule.EffectType;
         ColorTextBox.Text = rule.EffectParameters.SolidColor;
         OpacitySlider.Value = rule.EffectParameters.Opacity;
+        BlurRadiusSlider.Value = Math.Clamp(rule.EffectParameters.BlurRadius, 0, 128);
         ScreenListView.SelectedItems.Clear();
         UpdateColorPreview(rule.EffectParameters.SolidColor);
 

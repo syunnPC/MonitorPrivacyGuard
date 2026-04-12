@@ -13,6 +13,8 @@ public sealed class GuardConfiguration
 
     public CloseButtonBehavior CloseButtonBehavior { get; set; } = CloseButtonBehavior.Ask;
 
+    public int TrackingIntervalMs { get; set; } = 250;
+
     public List<AppRule> Rules { get; set; } = [];
 }
 

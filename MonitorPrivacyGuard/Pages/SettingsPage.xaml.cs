@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
@@ -8,6 +9,8 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class SettingsPage : Page
 {
+    private static readonly int[] TrackingIntervals = [100, 150, 250, 500, 1000];
+
     private bool _isLoading;
 
     public SettingsPage()
@@ -30,6 +33,7 @@ public sealed partial class SettingsPage : Page
                 CloseButtonBehavior.ExitApplication => 2,
                 _ => 0
             };
+            TrackingSpeedComboBox.SelectedIndex = GetTrackingSpeedIndex(ServiceLocator.Configuration.TrackingIntervalMs);
         }
         finally
         {
@@ -67,5 +71,42 @@ public sealed partial class SettingsPage : Page
         ServiceLocator.SaveConfiguration();
 
         SettingsInfoBar.IsOpen = true;
+    }
+
+    private void TrackingSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        int index = Math.Clamp(TrackingSpeedComboBox.SelectedIndex, 0, TrackingIntervals.Length - 1);
+        int trackingInterval = TrackingIntervals[index];
+        if (ServiceLocator.Configuration.TrackingIntervalMs == trackingInterval)
+        {
+            return;
+        }
+
+        ServiceLocator.Configuration.TrackingIntervalMs = trackingInterval;
+        ServiceLocator.SaveAndApplyConfiguration();
+
+        SettingsInfoBar.IsOpen = true;
+    }
+
+    private static int GetTrackingSpeedIndex(int trackingIntervalMs)
+    {
+        int bestIndex = 0;
+        int bestDistance = int.MaxValue;
+        for (int index = 0; index < TrackingIntervals.Length; index++)
+        {
+            int distance = Math.Abs(TrackingIntervals[index] - trackingIntervalMs);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestIndex = index;
+            }
+        }
+
+        return bestIndex;
     }
 }

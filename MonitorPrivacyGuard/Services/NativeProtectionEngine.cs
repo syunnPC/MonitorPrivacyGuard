@@ -38,6 +38,8 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         CheckResult(NativeMethods.MpgSetProtectionEnabled(configuration.ProtectionEnabled ? 1 : 0), "保護状態の更新に失敗しました");
+        int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, 80, 2000);
+        CheckResult(NativeMethods.MpgSetEvaluationInterval(trackingIntervalMs), "追従更新間隔の更新に失敗しました");
         CheckResult(NativeMethods.MpgClearRules(), "Core ルールのクリアに失敗しました");
 
         foreach (AppRule rule in configuration.Rules)
@@ -241,6 +243,9 @@ public sealed class NativeProtectionEngine : IDisposable
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern int MpgSetProtectionEnabled(int isEnabled);
+
+        [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
+        internal static extern int MpgSetEvaluationInterval(int intervalMs);
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern int MpgClearRules();

@@ -190,8 +190,8 @@
                             <TextBlock FontWeight="SemiBold" Text="エフェクト" />
                             <ComboBox x:Name="EffectTypeComboBox" HorizontalAlignment="Stretch" SelectedIndex="0">
                                 <ComboBoxItem Content="単色塗り" />
-                                <ComboBoxItem Content="ぼかし（単色へフォールバック）" />
-                                <ComboBoxItem Content="疑似透明（検証）" />
+                                <ComboBoxItem Content="ぼかし" />
+                                <ComboBoxItem Content="疑似透明" />
                             </ComboBox>
                         </StackPanel>
                     </Grid>
@@ -200,6 +200,7 @@
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
@@ -231,6 +232,17 @@
                                 StepFrequency="1"
                                 Value="230"
                                 ValueChanged="OpacitySlider_ValueChanged" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Spacing="6">
+                            <TextBlock x:Name="BlurRadiusLabel" FontWeight="SemiBold" Text="ぼかし半径: 24" />
+                            <Slider
+                                x:Name="BlurRadiusSlider"
+                                Maximum="128"
+                                Minimum="0"
+                                StepFrequency="1"
+                                Value="24"
+                                ValueChanged="BlurRadiusSlider_ValueChanged" />
                         </StackPanel>
                     </Grid>
 
