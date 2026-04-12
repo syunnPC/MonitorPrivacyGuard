@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using MonitorPrivacyGuard.Models;
 using MonitorPrivacyGuard.Serialization;
 
@@ -8,22 +9,52 @@ namespace MonitorPrivacyGuard.Services;
 
 public sealed class ConfigurationStore
 {
+    private static readonly Mutex s_settingsFileMutex = new(false, @"Local\MonitorPrivacyGuard.ConfigurationStore");
+    private static readonly TimeSpan s_lockTimeout = TimeSpan.FromSeconds(5);
+
     private readonly GuardLogService _log;
     private readonly string _settingsPath;
+    private readonly string _settingsDirectory;
 
     public ConfigurationStore(GuardLogService log)
     {
         _log = log;
 
-        string directory = Path.Combine(
+        _settingsDirectory = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "MonitorPrivacyGuard");
 
-        Directory.CreateDirectory(directory);
-        _settingsPath = Path.Combine(directory, "settings.json");
+        Directory.CreateDirectory(_settingsDirectory);
+        _settingsPath = Path.Combine(_settingsDirectory, "settings.json");
     }
 
     public GuardConfiguration Load()
+    {
+        try
+        {
+            return RunWithSettingsLock(LoadCore);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Error("Config", "設定ファイルのロック取得または読み込みに失敗したため初期設定で起動します", exception);
+            return new GuardConfiguration();
+        }
+    }
+
+    public void Save(GuardConfiguration configuration)
+    {
+        try
+        {
+            RunWithSettingsLock(() => SaveCore(configuration));
+            _log.Info("Config", "設定を保存しました");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Error("Config", "設定ファイルの保存に失敗しました", exception);
+        }
+    }
+
+    private GuardConfiguration LoadCore()
     {
         if (!File.Exists(_settingsPath))
         {
@@ -35,27 +66,91 @@ public sealed class ConfigurationStore
             string json = File.ReadAllText(_settingsPath);
             return JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration();
         }
-        catch (Exception exception)
+        catch (JsonException exception)
         {
-            string backupPath = _settingsPath + ".broken-" + DateTimeOffset.Now.ToString("yyyyMMddHHmmss");
-            try
-            {
-                File.Copy(_settingsPath, backupPath, overwrite: true);
-            }
-            catch (Exception backupException)
-            {
-                _log.Warning("Config", $"壊れた設定ファイルのバックアップに失敗しました: {backupException.Message}");
-            }
-
+            BackupBrokenSettingsFile();
             _log.Error("Config", "設定ファイルの読み込みに失敗したため初期設定で起動します", exception);
+            return new GuardConfiguration();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Error("Config", "設定ファイルにアクセスできないため初期設定で起動します", exception);
             return new GuardConfiguration();
         }
     }
 
-    public void Save(GuardConfiguration configuration)
+    private void SaveCore(GuardConfiguration configuration)
     {
         string json = JsonSerializer.Serialize(configuration, ConfigJsonContext.Default.GuardConfiguration);
-        File.WriteAllText(_settingsPath, json);
-        _log.Info("Config", "設定を保存しました");
+        string temporaryPath = Path.Combine(_settingsDirectory, $"settings.{Guid.NewGuid():N}.tmp");
+
+        try
+        {
+            File.WriteAllText(temporaryPath, json);
+            if (File.Exists(_settingsPath))
+            {
+                File.Replace(temporaryPath, _settingsPath, null);
+            }
+            else
+            {
+                File.Move(temporaryPath, _settingsPath);
+            }
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+    }
+
+    private void BackupBrokenSettingsFile()
+    {
+        string backupPath = _settingsPath + ".broken-" + DateTimeOffset.Now.ToString("yyyyMMddHHmmss");
+        try
+        {
+            File.Copy(_settingsPath, backupPath, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _log.Warning("Config", $"壊れた設定ファイルのバックアップに失敗しました: {exception.Message}");
+        }
+    }
+
+    private T RunWithSettingsLock<T>(Func<T> action)
+    {
+        bool hasMutex = false;
+        try
+        {
+            hasMutex = s_settingsFileMutex.WaitOne(s_lockTimeout);
+            if (!hasMutex)
+            {
+                throw new IOException("設定ファイルのロック取得がタイムアウトしました。");
+            }
+
+            return action();
+        }
+        catch (AbandonedMutexException)
+        {
+            hasMutex = true;
+            return action();
+        }
+        finally
+        {
+            if (hasMutex)
+            {
+                s_settingsFileMutex.ReleaseMutex();
+            }
+        }
+    }
+
+    private void RunWithSettingsLock(Action action)
+    {
+        RunWithSettingsLock(() =>
+        {
+            action();
+            return true;
+        });
     }
 }

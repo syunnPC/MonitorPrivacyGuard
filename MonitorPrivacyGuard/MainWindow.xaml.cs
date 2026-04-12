@@ -17,6 +17,7 @@ public sealed partial class MainWindow : Window
     private readonly GuardLogService _log = new();
     private readonly ConfigurationStore _configurationStore;
     private readonly NativeProtectionEngine _engine;
+    private readonly ElevatedOverlayHelperLauncher _elevatedOverlayHelperLauncher;
     private readonly NotificationAreaService _notificationAreaService;
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
@@ -30,7 +31,8 @@ public sealed partial class MainWindow : Window
 
         _configurationStore = new ConfigurationStore(_log);
         GuardConfiguration configuration = _configurationStore.Load();
-        _engine = new NativeProtectionEngine(_log);
+        _engine = new NativeProtectionEngine(_log, NativeIntegrityFilter.MediumOrLower);
+        _elevatedOverlayHelperLauncher = new ElevatedOverlayHelperLauncher(_log);
         _notificationAreaService = new NotificationAreaService();
 
         _hwnd = WindowNative.GetWindowHandle(this);
@@ -64,6 +66,7 @@ public sealed partial class MainWindow : Window
 
         // エンジン開始
         _engine.Start(configuration);
+        _elevatedOverlayHelperLauncher.ApplyConfiguration(configuration);
         StartupRegistrationService.Apply(configuration, _log);
 
         // デフォルトページへ遷移
@@ -78,6 +81,11 @@ public sealed partial class MainWindow : Window
     public void MinimizeToTray()
     {
         _ = ShellNativeMethods.ShowWindow(_hwnd, ShellNativeMethods.SwHide);
+    }
+
+    public void ActivateFromExternalInstance()
+    {
+        ShowFromTray();
     }
 
     private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
@@ -195,6 +203,7 @@ public sealed partial class MainWindow : Window
         {
             _notificationAreaService.SetConfiguration(ServiceLocator.Configuration);
             UpdateProtectionIndicator(ServiceLocator.Configuration.ProtectionEnabled);
+            _elevatedOverlayHelperLauncher.ApplyConfiguration(ServiceLocator.Configuration);
         });
     }
 
@@ -271,7 +280,9 @@ public sealed partial class MainWindow : Window
         ServiceLocator.ConfigurationChanged -= ServiceLocator_ConfigurationChanged;
         _configurationStore.Save(ServiceLocator.Configuration);
         _engine.Dispose();
+        _elevatedOverlayHelperLauncher.Dispose();
         _notificationAreaService.Dispose();
+        App.ReleaseMainInstance();
     }
 
     private void ExitApplication()

@@ -69,6 +69,27 @@
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock FontWeight="SemiBold" Text="昇格して実行する" />
+                            <TextBlock
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap"
+                                Text="タスク マネージャーなど高整合性プロセスを保護するため、UAC で昇格したヘルパーを起動します。" />
+                        </StackPanel>
+
+                        <ToggleSwitch
+                            x:Name="RunElevatedToggle"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Toggled="RunElevatedToggle_Toggled" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="260" />
                         </Grid.ColumnDefinitions>
 

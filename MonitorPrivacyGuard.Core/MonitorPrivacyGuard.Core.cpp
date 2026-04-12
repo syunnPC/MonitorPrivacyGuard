@@ -39,6 +39,76 @@ constexpr UINT WmEvaluate = WM_APP + 1;
 constexpr wchar_t OverlayWindowClassName[] = L"MonitorPrivacyGuard.Core.Overlay";
 constexpr wchar_t EngineWindowClassName[] = L"MonitorPrivacyGuard.Core.Engine";
 
+class UniqueHandle final
+{
+public:
+    UniqueHandle() noexcept = default;
+
+    explicit UniqueHandle(HANDLE handle) noexcept
+        : m_handle(handle)
+    {
+    }
+
+    ~UniqueHandle() noexcept
+    {
+        Reset();
+    }
+
+    UniqueHandle(const UniqueHandle&) = delete;
+    UniqueHandle& operator=(const UniqueHandle&) = delete;
+
+    UniqueHandle(UniqueHandle&& other) noexcept
+        : m_handle(other.Release())
+    {
+    }
+
+    UniqueHandle& operator=(UniqueHandle&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Reset(other.Release());
+        }
+
+        return *this;
+    }
+
+    [[nodiscard]] HANDLE Get() const noexcept
+    {
+        return m_handle;
+    }
+
+    [[nodiscard]] bool IsValid() const noexcept
+    {
+        return m_handle != nullptr && m_handle != INVALID_HANDLE_VALUE;
+    }
+
+    [[nodiscard]] HANDLE* Put() noexcept
+    {
+        Reset();
+        return &m_handle;
+    }
+
+    [[nodiscard]] HANDLE Release() noexcept
+    {
+        HANDLE handle = m_handle;
+        m_handle = nullptr;
+        return handle;
+    }
+
+    void Reset(HANDLE handle = nullptr) noexcept
+    {
+        if (IsValid())
+        {
+            CloseHandle(m_handle);
+        }
+
+        m_handle = handle;
+    }
+
+private:
+    HANDLE m_handle{};
+};
+
 enum class ListMode
 {
     Whitelist = 0,
@@ -50,6 +120,13 @@ enum class EffectType
     SolidFill = 0,
     Blur = 1,
     PseudoTransparentExperimental = 2
+};
+
+enum class IntegrityFilter
+{
+    All = 0,
+    MediumOrLower = 1,
+    HighOrHigher = 2
 };
 
 enum class LogLevel
@@ -324,16 +401,15 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
 
 [[nodiscard]] std::wstring GetProcessImagePath(DWORD processId)
 {
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId);
-    if (process == nullptr)
+    UniqueHandle process{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId) };
+    if (!process.IsValid())
     {
         return {};
     }
 
     std::wstring path(32768, L'\0');
     DWORD size = static_cast<DWORD>(path.size());
-    const BOOL result = QueryFullProcessImageNameW(process, 0, path.data(), &size);
-    CloseHandle(process);
+    const BOOL result = QueryFullProcessImageNameW(process.Get(), 0, path.data(), &size);
 
     if (!result || size == 0)
     {
@@ -346,17 +422,16 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
 
 [[nodiscard]] std::wstring GetProcessImageName(DWORD processId)
 {
-    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snapshot == INVALID_HANDLE_VALUE)
+    UniqueHandle snapshot{ CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if (!snapshot.IsValid())
     {
         return {};
     }
 
     PROCESSENTRY32W entry{};
     entry.dwSize = sizeof(entry);
-    if (!Process32FirstW(snapshot, &entry))
+    if (!Process32FirstW(snapshot.Get(), &entry))
     {
-        CloseHandle(snapshot);
         return {};
     }
 
@@ -364,13 +439,70 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
     {
         if (entry.th32ProcessID == processId)
         {
-            CloseHandle(snapshot);
             return entry.szExeFile;
         }
-    } while (Process32NextW(snapshot, &entry));
+    } while (Process32NextW(snapshot.Get(), &entry));
 
-    CloseHandle(snapshot);
     return {};
+}
+
+[[nodiscard]] std::optional<DWORD> GetProcessIntegrityRid(DWORD processId)
+{
+    UniqueHandle process{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId) };
+    if (!process.IsValid())
+    {
+        return std::nullopt;
+    }
+
+    UniqueHandle token;
+    if (!OpenProcessToken(process.Get(), TOKEN_QUERY, token.Put()))
+    {
+        return std::nullopt;
+    }
+
+    DWORD requiredBytes = 0;
+    if (GetTokenInformation(token.Get(), TokenIntegrityLevel, nullptr, 0, &requiredBytes) || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+    {
+        return std::nullopt;
+    }
+
+    std::vector<BYTE> buffer(requiredBytes);
+    if (!GetTokenInformation(token.Get(), TokenIntegrityLevel, buffer.data(), requiredBytes, &requiredBytes))
+    {
+        return std::nullopt;
+    }
+
+    const auto* mandatoryLabel = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buffer.data());
+    if (mandatoryLabel->Label.Sid == nullptr || !IsValidSid(mandatoryLabel->Label.Sid))
+    {
+        return std::nullopt;
+    }
+
+    const UCHAR subAuthorityCount = *GetSidSubAuthorityCount(mandatoryLabel->Label.Sid);
+    if (subAuthorityCount == 0)
+    {
+        return std::nullopt;
+    }
+
+    const DWORD rid = *GetSidSubAuthority(mandatoryLabel->Label.Sid, static_cast<DWORD>(subAuthorityCount - 1));
+    return rid;
+}
+
+[[nodiscard]] bool MatchesIntegrityFilter(DWORD processId, IntegrityFilter filter)
+{
+    if (filter == IntegrityFilter::All)
+    {
+        return true;
+    }
+
+    const std::optional<DWORD> integrityRid = GetProcessIntegrityRid(processId);
+    if (!integrityRid.has_value())
+    {
+        return filter == IntegrityFilter::MediumOrLower;
+    }
+
+    const bool isHighOrHigher = integrityRid.value() >= SECURITY_MANDATORY_HIGH_RID;
+    return filter == IntegrityFilter::HighOrHigher ? isHighOrHigher : !isHighOrHigher;
 }
 
 [[nodiscard]] NativeRect GetWindowBounds(HWND hwnd)
@@ -486,6 +618,259 @@ BOOL CALLBACK ChildProcessEnumCallback(HWND hwnd, LPARAM lParam)
     return stream.str();
 }
 
+#ifdef _DEBUG
+[[nodiscard]] std::wstring FormatHwnd(HWND hwnd)
+{
+    if (hwnd == nullptr)
+    {
+        return L"null";
+    }
+
+    std::wstringstream stream;
+    stream << L"0x" << std::hex << reinterpret_cast<std::uintptr_t>(hwnd);
+    return stream.str();
+}
+
+[[nodiscard]] std::wstring FormatInsertAfterHwnd(HWND hwnd)
+{
+    if (hwnd == HWND_TOP)
+    {
+        return L"HWND_TOP";
+    }
+
+    if (hwnd == HWND_BOTTOM)
+    {
+        return L"HWND_BOTTOM";
+    }
+
+    if (hwnd == HWND_TOPMOST)
+    {
+        return L"HWND_TOPMOST";
+    }
+
+    if (hwnd == HWND_NOTOPMOST)
+    {
+        return L"HWND_NOTOPMOST";
+    }
+
+    return FormatHwnd(hwnd);
+}
+
+[[nodiscard]] std::wstring FormatHex(ULONG_PTR value)
+{
+    std::wstringstream stream;
+    stream << L"0x" << std::hex << value;
+    return stream.str();
+}
+
+[[nodiscard]] std::wstring GetWindowClassName(HWND hwnd)
+{
+    wchar_t className[256]{};
+    if (hwnd == nullptr || !IsWindow(hwnd) || GetClassNameW(hwnd, className, static_cast<int>(_countof(className))) <= 0)
+    {
+        return {};
+    }
+
+    return className;
+}
+
+[[nodiscard]] std::wstring FormatWindowBand(HWND hwnd)
+{
+    using GetWindowBandProc = BOOL(WINAPI*)(HWND, DWORD*);
+
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32 == nullptr)
+    {
+        return L"unavailable:user32";
+    }
+
+    const auto getWindowBand = reinterpret_cast<GetWindowBandProc>(GetProcAddress(user32, "GetWindowBand"));
+    if (getWindowBand == nullptr)
+    {
+        return L"unavailable:proc";
+    }
+
+    DWORD band = 0;
+    SetLastError(ERROR_SUCCESS);
+    if (!getWindowBand(hwnd, &band))
+    {
+        const DWORD error = GetLastError();
+        std::wstringstream stream;
+        stream << L"failed:" << error;
+        return stream.str();
+    }
+
+    std::wstringstream stream;
+    stream << band;
+    return stream.str();
+}
+
+[[nodiscard]] std::wstring FormatIntegrityRid(DWORD rid)
+{
+    if (rid < SECURITY_MANDATORY_LOW_RID)
+    {
+        return L"Untrusted";
+    }
+
+    if (rid < SECURITY_MANDATORY_MEDIUM_RID)
+    {
+        return L"Low";
+    }
+
+    if (rid < SECURITY_MANDATORY_HIGH_RID)
+    {
+        return rid == SECURITY_MANDATORY_MEDIUM_RID ? L"Medium" : L"MediumPlus";
+    }
+
+    if (rid < SECURITY_MANDATORY_SYSTEM_RID)
+    {
+        return L"High";
+    }
+
+    if (rid < SECURITY_MANDATORY_PROTECTED_PROCESS_RID)
+    {
+        return L"System";
+    }
+
+    return L"Protected";
+}
+
+[[nodiscard]] std::wstring FormatElevationType(TOKEN_ELEVATION_TYPE elevationType)
+{
+    switch (elevationType)
+    {
+    case TokenElevationTypeDefault:
+        return L"Default";
+    case TokenElevationTypeFull:
+        return L"Full";
+    case TokenElevationTypeLimited:
+        return L"Limited";
+    default:
+        return L"Unknown";
+    }
+}
+
+[[nodiscard]] std::wstring FormatProcessSecurityDiagnostics(DWORD processId)
+{
+    UniqueHandle process{ OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processId) };
+    if (!process.IsValid())
+    {
+        std::wstringstream stream;
+        stream << L"pid=" << processId << L" openProcessError=" << GetLastError();
+        return stream.str();
+    }
+
+    UniqueHandle token;
+    if (!OpenProcessToken(process.Get(), TOKEN_QUERY, token.Put()))
+    {
+        const DWORD error = GetLastError();
+
+        std::wstringstream stream;
+        stream << L"pid=" << processId << L" openTokenError=" << error;
+        return stream.str();
+    }
+
+    std::wstring integrity = L"unknown";
+    DWORD integrityBytes = 0;
+    if (!GetTokenInformation(token.Get(), TokenIntegrityLevel, nullptr, 0, &integrityBytes) && GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+    {
+        std::vector<BYTE> buffer(integrityBytes);
+        if (GetTokenInformation(token.Get(), TokenIntegrityLevel, buffer.data(), integrityBytes, &integrityBytes))
+        {
+            const auto* mandatoryLabel = reinterpret_cast<const TOKEN_MANDATORY_LABEL*>(buffer.data());
+            if (mandatoryLabel->Label.Sid != nullptr && IsValidSid(mandatoryLabel->Label.Sid))
+            {
+                const UCHAR subAuthorityCount = *GetSidSubAuthorityCount(mandatoryLabel->Label.Sid);
+                if (subAuthorityCount > 0)
+                {
+                    const DWORD rid = *GetSidSubAuthority(mandatoryLabel->Label.Sid, static_cast<DWORD>(subAuthorityCount - 1));
+                    std::wstringstream integrityStream;
+                    integrityStream << FormatIntegrityRid(rid) << L'(' << rid << L')';
+                    integrity = integrityStream.str();
+                }
+            }
+        }
+        else
+        {
+            std::wstringstream integrityStream;
+            integrityStream << L"failed:" << GetLastError();
+            integrity = integrityStream.str();
+        }
+    }
+
+    TOKEN_ELEVATION_TYPE elevationType{};
+    DWORD elevationTypeBytes = 0;
+    std::wstring elevation = L"unknown";
+    if (GetTokenInformation(token.Get(), TokenElevationType, &elevationType, sizeof(elevationType), &elevationTypeBytes))
+    {
+        elevation = FormatElevationType(elevationType);
+    }
+    else
+    {
+        std::wstringstream elevationStream;
+        elevationStream << L"failed:" << GetLastError();
+        elevation = elevationStream.str();
+    }
+
+    TOKEN_ELEVATION tokenElevation{};
+    DWORD elevationBytes = 0;
+    std::wstring elevated = L"unknown";
+    if (GetTokenInformation(token.Get(), TokenElevation, &tokenElevation, sizeof(tokenElevation), &elevationBytes))
+    {
+        elevated = tokenElevation.TokenIsElevated != 0 ? L"true" : L"false";
+    }
+    else
+    {
+        std::wstringstream elevatedStream;
+        elevatedStream << L"failed:" << GetLastError();
+        elevated = elevatedStream.str();
+    }
+
+    std::wstringstream stream;
+    stream << L"pid=" << processId << L" integrity=" << integrity << L" elevationType=" << elevation << L" elevated=" << elevated;
+    return stream.str();
+}
+
+[[nodiscard]] std::wstring FormatWindowDiagnostics(HWND hwnd)
+{
+    if (hwnd == nullptr)
+    {
+        return L"hwnd=null";
+    }
+
+    if (!IsWindow(hwnd))
+    {
+        std::wstringstream stream;
+        stream << L"hwnd=" << FormatHwnd(hwnd) << L" valid=false";
+        return stream.str();
+    }
+
+    DWORD processId = 0;
+    const DWORD threadId = GetWindowThreadProcessId(hwnd, &processId);
+    const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+    const LONG_PTR extendedStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+    const NativeRect bounds = GetWindowBounds(hwnd);
+
+    std::wstringstream stream;
+    stream << L"hwnd=" << FormatHwnd(hwnd)
+        << L" pid=" << processId
+        << L" tid=" << threadId
+        << L" class=" << GetWindowClassName(hwnd)
+        << L" title=" << GetWindowTitle(hwnd)
+        << L" bounds=" << FormatRect(bounds)
+        << L" style=" << FormatHex(static_cast<ULONG_PTR>(style))
+        << L" exStyle=" << FormatHex(static_cast<ULONG_PTR>(extendedStyle))
+        << L" visible=" << (IsWindowVisible(hwnd) ? L"true" : L"false")
+        << L" iconic=" << (IsIconic(hwnd) ? L"true" : L"false")
+        << L" cloaked=" << (IsCloaked(hwnd) ? L"true" : L"false")
+        << L" topmost=" << ((extendedStyle & WS_EX_TOPMOST) != 0 ? L"true" : L"false")
+        << L" band=" << FormatWindowBand(hwnd)
+        << L" owner=" << FormatHwnd(GetWindow(hwnd, GW_OWNER))
+        << L" root=" << FormatHwnd(GetAncestor(hwnd, GA_ROOT));
+    return stream.str();
+}
+#endif
+
 class LogSink final
 {
 public:
@@ -546,7 +931,7 @@ public:
     {
         EnsureWindowClass();
         constexpr DWORD extendedStyle = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TRANSPARENT;
-        m_hwnd = CreateWindowExW(extendedStyle, OverlayWindowClassName, L"Monitor Privacy Guard Overlay", WS_POPUP, update.Rect.Left, update.Rect.Top, update.Rect.Width(), update.Rect.Height(), nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        m_hwnd = CreateWindowExW(extendedStyle, OverlayWindowClassName, L"Monitor Privacy Guard Overlay", WS_POPUP, update.Rect.Left, update.Rect.Top, update.Rect.Width(), update.Rect.Height(), update.ProtectedWindow, nullptr, GetModuleHandleW(nullptr), nullptr);
         if (m_hwnd == nullptr)
         {
             throw std::runtime_error{ "CreateWindowExW failed" };
@@ -800,6 +1185,45 @@ private:
         return GetClassNameW(hwnd, className, 128) > 0 && std::wstring_view{ className } == OverlayWindowClassName;
     }
 
+    [[nodiscard]] static bool IsOwnedByWindow(HWND hwnd, HWND ownerWindow) noexcept
+    {
+        if (hwnd == nullptr || ownerWindow == nullptr)
+        {
+            return false;
+        }
+
+        for (HWND owner = GetWindow(hwnd, GW_OWNER); owner != nullptr; owner = GetWindow(owner, GW_OWNER))
+        {
+            if (owner == ownerWindow)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    [[nodiscard]] static bool IsZOrderBarrierWindow(HWND hwnd, HWND overlayWindow, HWND protectedWindow, bool protectedTopMost) noexcept
+    {
+        if (hwnd == nullptr || hwnd == overlayWindow || !IsWindow(hwnd) || IsOwnedOverlayWindow(hwnd))
+        {
+            return false;
+        }
+
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || IsCloaked(hwnd) || IsOwnedByWindow(hwnd, protectedWindow))
+        {
+            return false;
+        }
+
+        const NativeRect bounds = GetWindowBounds(hwnd);
+        if (bounds.IsEmpty())
+        {
+            return false;
+        }
+
+        return IsTopMostWindow(hwnd) == protectedTopMost;
+    }
+
     [[nodiscard]] static HWND FindInsertAfterForProtectedWindow(HWND overlayWindow, HWND protectedWindow, bool protectedTopMost) noexcept
     {
         if (protectedWindow == nullptr || !IsWindow(protectedWindow))
@@ -809,12 +1233,7 @@ private:
 
         for (HWND candidate = GetWindow(protectedWindow, GW_HWNDPREV); candidate != nullptr; candidate = GetWindow(candidate, GW_HWNDPREV))
         {
-            if (candidate == overlayWindow || IsOwnedOverlayWindow(candidate))
-            {
-                continue;
-            }
-
-            if (IsTopMostWindow(candidate) == protectedTopMost)
+            if (IsZOrderBarrierWindow(candidate, overlayWindow, protectedWindow, protectedTopMost))
             {
                 return candidate;
             }
@@ -828,6 +1247,11 @@ private:
         if (overlayWindow == nullptr || protectedWindow == nullptr || !IsWindow(overlayWindow) || !IsWindow(protectedWindow))
         {
             return false;
+        }
+
+        if (IsOwnedByWindow(overlayWindow, protectedWindow))
+        {
+            return true;
         }
 
         for (HWND candidate = GetWindow(protectedWindow, GW_HWNDPREV); candidate != nullptr; candidate = GetWindow(candidate, GW_HWNDPREV))
@@ -1321,6 +1745,9 @@ private:
     {
         const bool protectedTopMost = IsTopMostWindow(m_state.ProtectedWindow);
         HWND insertAfter = FindInsertAfterForProtectedWindow(m_hwnd, m_state.ProtectedWindow, protectedTopMost);
+#ifdef _DEBUG
+        SetLastError(ERROR_SUCCESS);
+#endif
         const BOOL positioned = SetWindowPos(
             m_hwnd,
             insertAfter,
@@ -1329,13 +1756,46 @@ private:
             m_state.Rect.Width(),
             m_state.Rect.Height(),
             SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW);
-        if (!positioned || !IsOverlayAboveProtectedWindow(m_hwnd, m_state.ProtectedWindow))
+        const bool overlayAbove = IsOverlayAboveProtectedWindow(m_hwnd, m_state.ProtectedWindow);
+
+#ifdef _DEBUG
+        const DWORD positionError = positioned ? ERROR_SUCCESS : GetLastError();
+        WriteDebugZOrderIfChanged(insertAfter, positioned != FALSE, positionError, overlayAbove);
+#endif
+
+        if (!positioned || !overlayAbove)
         {
             g_log.Write(LogLevel::Warning, L"Overlay", L"オーバーレイの Z オーダー更新に失敗しました");
         }
 
         ShowWindow(m_hwnd, SW_SHOWNOACTIVATE);
     }
+
+#ifdef _DEBUG
+    void WriteDebugZOrderIfChanged(HWND insertAfter, bool positioned, DWORD positionError, bool overlayAbove) const
+    {
+        std::wstringstream stream;
+        stream << L"rect=" << FormatRect(m_state.Rect)
+            << L" positioned=" << (positioned ? L"true" : L"false")
+            << L" setWindowPosError=" << positionError
+            << L" overlayAboveProtected=" << (overlayAbove ? L"true" : L"false")
+            << L" insertAfter=" << FormatInsertAfterHwnd(insertAfter)
+            << L" insertAfterDiag={" << FormatWindowDiagnostics(insertAfter) << L"}"
+            << L" protected={" << FormatWindowDiagnostics(m_state.ProtectedWindow) << L"}"
+            << L" overlay={" << FormatWindowDiagnostics(m_hwnd) << L"}";
+
+        const std::wstring message = stream.str();
+        const ULONGLONG now = GetTickCount64();
+        if (message == m_lastDebugZOrderMessage && now - m_lastDebugZOrderTick < 500)
+        {
+            return;
+        }
+
+        m_lastDebugZOrderMessage = message;
+        m_lastDebugZOrderTick = now;
+        g_log.Write(LogLevel::Trace, L"DebugZOrder", message, {}, m_state.ProtectedWindow);
+    }
+#endif
 
     [[nodiscard]] bool IsSameUpdate(const OverlayUpdate& update) const noexcept
     {
@@ -1396,6 +1856,10 @@ private:
     BYTE m_opacity{ 230 };
     int m_blurRadius{ 24 };
     ULONGLONG m_lastRenderTick{};
+#ifdef _DEBUG
+    mutable std::wstring m_lastDebugZOrderMessage{};
+    mutable ULONGLONG m_lastDebugZOrderTick{};
+#endif
 };
 
 class ProtectionEngine final
@@ -1473,6 +1937,23 @@ public:
             KillTimer(m_messageWindow, EvaluationTimerId);
             SetTimer(m_messageWindow, EvaluationTimerId, m_evaluationIntervalMs, nullptr);
         }
+    }
+
+    void SetIntegrityFilter(int filter)
+    {
+        IntegrityFilter nextFilter = IntegrityFilter::All;
+        if (filter == static_cast<int>(IntegrityFilter::MediumOrLower))
+        {
+            nextFilter = IntegrityFilter::MediumOrLower;
+        }
+        else if (filter == static_cast<int>(IntegrityFilter::HighOrHigher))
+        {
+            nextFilter = IntegrityFilter::HighOrHigher;
+        }
+
+        std::scoped_lock lock{ m_mutex };
+        m_integrityFilter = nextFilter;
+        PostEvaluate();
     }
 
     void ClearRules()
@@ -1870,6 +2351,18 @@ private:
             debugEvaluation << GetFileStem(windows[index].ExecutablePath);
         }
         debugEvaluation << L']';
+        for (const RunningWindowInfo& window : windows)
+        {
+            if (ToLower(GetFileStem(window.ExecutablePath)) != L"taskmgr")
+            {
+                continue;
+            }
+
+            debugEvaluation << L" taskmgr={"
+                << FormatProcessSecurityDiagnostics(static_cast<DWORD>(window.ProcessId))
+                << L" path=" << window.ExecutablePath
+                << L" window={" << FormatWindowDiagnostics(window.Hwnd) << L"}}";
+        }
 #endif
 
         for (const RunningWindowInfo& window : windows)
@@ -1880,12 +2373,20 @@ private:
                 continue;
             }
 
+            if (!MatchesIntegrityFilter(static_cast<DWORD>(window.ProcessId), m_integrityFilter))
+            {
+                continue;
+            }
+
             const NativeRect bounds = GetWindowBounds(window.Hwnd);
             if (bounds.IsEmpty())
             {
 #ifdef _DEBUG
-                debugEvaluation << L" | matched-empty hwnd=0x" << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << std::dec
-                    << L" exe=" << window.ExecutablePath << L" rule=" << rule->RuleId;
+                debugEvaluation << L" | matched-empty hwnd=" << FormatHwnd(window.Hwnd)
+                    << L" exe=" << window.ExecutablePath
+                    << L" rule=" << rule->RuleId
+                    << L" proc={" << FormatProcessSecurityDiagnostics(static_cast<DWORD>(window.ProcessId)) << L"}"
+                    << L" window={" << FormatWindowDiagnostics(window.Hwnd) << L"}";
 #endif
                 continue;
             }
@@ -1894,10 +2395,12 @@ private:
             const std::vector<ScreenDescriptor> forbiddenScreens = GetForbiddenScreens(*rule, screens);
 
 #ifdef _DEBUG
-            debugEvaluation << L" | matched hwnd=0x" << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << std::dec
+            debugEvaluation << L" | matched hwnd=" << FormatHwnd(window.Hwnd)
                 << L" exe=" << window.ExecutablePath
                 << L" rule=" << rule->RuleId
                 << L" bounds=" << FormatRect(bounds)
+                << L" proc={" << FormatProcessSecurityDiagnostics(static_cast<DWORD>(window.ProcessId)) << L"}"
+                << L" window={" << FormatWindowDiagnostics(window.Hwnd) << L"}"
                 << L" forbidden=[";
             for (size_t index = 0; index < forbiddenScreens.size(); ++index)
             {
@@ -2011,6 +2514,7 @@ private:
     HWINEVENTHOOK m_hook{};
     HWINEVENTHOOK m_foregroundHook{};
     UINT m_evaluationIntervalMs{ EvaluationTimerPeriodMs };
+    IntegrityFilter m_integrityFilter{ IntegrityFilter::All };
     int m_topologyGeneration{};
     std::vector<AppRule> m_rules{};
     std::atomic_bool m_isEvaluateMessageQueued{ false };
@@ -2069,7 +2573,6 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
     }
     else if (reason == DLL_PROCESS_DETACH)
     {
-        g_engine.Stop();
         ProtectionEngine::s_engine = nullptr;
     }
 
@@ -2101,6 +2604,12 @@ int __stdcall MpgSetProtectionEnabled(int isEnabled)
 int __stdcall MpgSetEvaluationInterval(int intervalMs)
 {
     g_engine.SetEvaluationInterval(intervalMs);
+    return 0;
+}
+
+int __stdcall MpgSetIntegrityFilter(int filter)
+{
+    g_engine.SetIntegrityFilter(filter);
     return 0;
 }
 

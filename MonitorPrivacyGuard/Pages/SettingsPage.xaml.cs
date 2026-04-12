@@ -27,6 +27,7 @@ public sealed partial class SettingsPage : Page
         {
             StartWithWindowsToggle.IsOn = ServiceLocator.Configuration.StartWithWindows;
             StartMinimizedToggle.IsOn = ServiceLocator.Configuration.StartMinimized;
+            RunElevatedToggle.IsOn = ServiceLocator.Configuration.RunElevatedForHighIntegrityTargets;
             CloseBehaviorComboBox.SelectedIndex = ServiceLocator.Configuration.CloseButtonBehavior switch
             {
                 CloseButtonBehavior.MinimizeToTray => 1,
@@ -50,6 +51,19 @@ public sealed partial class SettingsPage : Page
 
         ServiceLocator.Configuration.StartWithWindows = StartWithWindowsToggle.IsOn;
         ServiceLocator.Configuration.StartMinimized = StartMinimizedToggle.IsOn;
+        ServiceLocator.SaveConfiguration();
+
+        SettingsInfoBar.IsOpen = true;
+    }
+
+    private void RunElevatedToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        ServiceLocator.Configuration.RunElevatedForHighIntegrityTargets = RunElevatedToggle.IsOn;
         ServiceLocator.SaveConfiguration();
 
         SettingsInfoBar.IsOpen = true;

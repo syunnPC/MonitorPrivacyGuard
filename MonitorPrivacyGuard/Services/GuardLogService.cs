@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using MonitorPrivacyGuard.Models;
 using MonitorPrivacyGuard.Serialization;
 
@@ -9,6 +10,9 @@ namespace MonitorPrivacyGuard.Services;
 
 public sealed class GuardLogService
 {
+    private static readonly Mutex s_logFileMutex = new(false, @"Local\MonitorPrivacyGuard.LogFile");
+    private static readonly TimeSpan s_logFileLockTimeout = TimeSpan.FromSeconds(2);
+
     private readonly object _syncRoot = new();
     private readonly string _logPath;
 
@@ -85,9 +89,44 @@ public sealed class GuardLogService
                 entry.ProcessId,
                 entry.ScreenId);
 
-            File.AppendAllText(_logPath, JsonSerializer.Serialize(record, LogJsonContext.Default.GuardLogRecord) + Environment.NewLine);
+            WriteLogRecord(record);
         }
 
         EntryWritten?.Invoke(this, entry);
+    }
+
+    private void WriteLogRecord(GuardLogRecord record)
+    {
+        string line = JsonSerializer.Serialize(record, LogJsonContext.Default.GuardLogRecord) + Environment.NewLine;
+        bool hasMutex = false;
+        try
+        {
+            try
+            {
+                hasMutex = s_logFileMutex.WaitOne(s_logFileLockTimeout);
+            }
+            catch (AbandonedMutexException)
+            {
+                hasMutex = true;
+            }
+
+            if (!hasMutex)
+            {
+                return;
+            }
+
+            File.AppendAllText(_logPath, line);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // ログ書き込み失敗で保護処理や UI 操作を止めない。
+        }
+        finally
+        {
+            if (hasMutex)
+            {
+                s_logFileMutex.ReleaseMutex();
+            }
+        }
     }
 }

@@ -11,6 +11,8 @@ public sealed class GuardConfiguration
 
     public bool StartMinimized { get; set; }
 
+    public bool RunElevatedForHighIntegrityTargets { get; set; }
+
     public CloseButtonBehavior CloseButtonBehavior { get; set; } = CloseButtonBehavior.Ask;
 
     public int TrackingIntervalMs { get; set; } = 250;

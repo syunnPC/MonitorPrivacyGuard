@@ -14,11 +14,13 @@ public sealed class NativeProtectionEngine : IDisposable
     private readonly GuardLogService _log;
     private readonly Timer _snapshotTimer;
     private readonly NativeLogCallback _logCallback;
+    private readonly NativeIntegrityFilter _integrityFilter;
     private bool _isDisposed;
 
-    public NativeProtectionEngine(GuardLogService log)
+    public NativeProtectionEngine(GuardLogService log, NativeIntegrityFilter integrityFilter = NativeIntegrityFilter.All)
     {
         _log = log;
+        _integrityFilter = integrityFilter;
         _logCallback = OnNativeLog;
         NativeMethods.MpgSetLogCallback(_logCallback);
         _snapshotTimer = new Timer(_ => PublishSnapshot(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
@@ -40,6 +42,7 @@ public sealed class NativeProtectionEngine : IDisposable
         CheckResult(NativeMethods.MpgSetProtectionEnabled(configuration.ProtectionEnabled ? 1 : 0), "保護状態の更新に失敗しました");
         int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, 80, 2000);
         CheckResult(NativeMethods.MpgSetEvaluationInterval(trackingIntervalMs), "追従更新間隔の更新に失敗しました");
+        CheckResult(NativeMethods.MpgSetIntegrityFilter((int)_integrityFilter), "整合性フィルターの更新に失敗しました");
         CheckResult(NativeMethods.MpgClearRules(), "Core ルールのクリアに失敗しました");
 
         foreach (AppRule rule in configuration.Rules)
@@ -248,6 +251,9 @@ public sealed class NativeProtectionEngine : IDisposable
         internal static extern int MpgSetEvaluationInterval(int intervalMs);
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
+        internal static extern int MpgSetIntegrityFilter(int filter);
+
+        [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern int MpgClearRules();
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall, CharSet = CharSet.Unicode)]
@@ -278,4 +284,11 @@ public sealed class NativeProtectionEngine : IDisposable
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern void MpgFreeString(IntPtr value);
     }
+}
+
+public enum NativeIntegrityFilter
+{
+    All = 0,
+    MediumOrLower = 1,
+    HighOrHigher = 2
 }
