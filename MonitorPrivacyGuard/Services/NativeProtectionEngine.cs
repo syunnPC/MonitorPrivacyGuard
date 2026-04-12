@@ -87,7 +87,7 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         string json = ReadNativeString(NativeMethods.MpgGetScreensJson);
-        return JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeScreenDto)?
+        List<ScreenDescriptor> screens = JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeScreenDto)?
             .Select(screen => new ScreenDescriptor(
                 screen.ScreenId ?? string.Empty,
                 screen.DeviceName ?? string.Empty,
@@ -96,6 +96,8 @@ public sealed class NativeProtectionEngine : IDisposable
                 screen.IsPrimary,
                 screen.TopologyGeneration))
             .ToList() ?? [];
+
+        return NormalizePrimaryScreens(screens);
     }
 
     public void Dispose()
@@ -178,6 +180,29 @@ public sealed class NativeProtectionEngine : IDisposable
         {
             NativeMethods.MpgFreeString(pointer);
         }
+    }
+
+    private static IReadOnlyList<ScreenDescriptor> NormalizePrimaryScreens(List<ScreenDescriptor> screens)
+    {
+        bool primaryFound = false;
+        for (int index = 0; index < screens.Count; index++)
+        {
+            ScreenDescriptor screen = screens[index];
+            if (!screen.IsPrimary)
+            {
+                continue;
+            }
+
+            if (!primaryFound)
+            {
+                primaryFound = true;
+                continue;
+            }
+
+            screens[index] = screen with { IsPrimary = false };
+        }
+
+        return screens;
     }
 
     private static void CheckResult(int result, string message)

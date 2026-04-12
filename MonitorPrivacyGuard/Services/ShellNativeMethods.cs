@@ -7,6 +7,7 @@ internal static partial class ShellNativeMethods
 {
     internal const int SwHide = 0;
     internal const int SwShowNoActivate = 4;
+    internal const int SwRestore = 9;
 
     internal delegate IntPtr WindowProc(IntPtr hwnd, uint message, UIntPtr wParam, IntPtr lParam);
 

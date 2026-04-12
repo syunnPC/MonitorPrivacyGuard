@@ -46,6 +46,7 @@
             <!-- 保護状態インジケータ（タイトルバー右側） -->
             <StackPanel
                 Grid.Column="2"
+                Margin="0,0,140,0"
                 Orientation="Horizontal"
                 Spacing="8"
                 VerticalAlignment="Center">
@@ -104,6 +105,14 @@
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.MenuItems>
+
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem Content="設定" Tag="Settings">
+                    <NavigationViewItem.Icon>
+                        <SymbolIcon Symbol="Setting" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
 
             <Frame x:Name="ContentFrame" />
         </NavigationView>

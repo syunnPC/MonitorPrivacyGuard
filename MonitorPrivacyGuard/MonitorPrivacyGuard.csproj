@@ -80,4 +80,16 @@
       SkipUnchangedFiles="true"
       Condition="Exists('..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.pdb')" />
   </Target>
+
+  <Target Name="CopyNativeCoreToPublish" AfterTargets="Publish">
+    <Copy
+      SourceFiles="..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.dll"
+      DestinationFolder="$(PublishDir)"
+      SkipUnchangedFiles="true" />
+    <Copy
+      SourceFiles="..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.pdb"
+      DestinationFolder="$(PublishDir)"
+      SkipUnchangedFiles="true"
+      Condition="Exists('..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.pdb')" />
+  </Target>
 </Project>

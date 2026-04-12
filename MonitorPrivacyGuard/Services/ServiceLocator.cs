@@ -1,3 +1,4 @@
+using System;
 using MonitorPrivacyGuard.Models;
 
 namespace MonitorPrivacyGuard.Services;
@@ -8,6 +9,8 @@ namespace MonitorPrivacyGuard.Services;
 /// </summary>
 public static class ServiceLocator
 {
+    public static event EventHandler? ConfigurationChanged;
+
     public static GuardLogService Log { get; private set; } = null!;
 
     public static ConfigurationStore ConfigurationStore { get; private set; } = null!;
@@ -26,5 +29,26 @@ public static class ServiceLocator
         ConfigurationStore = configurationStore;
         Engine = engine;
         Configuration = configuration;
+    }
+
+    public static void ApplyConfiguration()
+    {
+        Engine.UpdateConfiguration(Configuration);
+        ConfigurationChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void SaveConfiguration()
+    {
+        ConfigurationStore.Save(Configuration);
+        StartupRegistrationService.Apply(Configuration, Log);
+        ConfigurationChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void SaveAndApplyConfiguration()
+    {
+        ConfigurationStore.Save(Configuration);
+        StartupRegistrationService.Apply(Configuration, Log);
+        Engine.UpdateConfiguration(Configuration);
+        ConfigurationChanged?.Invoke(null, EventArgs.Empty);
     }
 }

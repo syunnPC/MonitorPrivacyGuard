@@ -58,8 +58,7 @@ public sealed partial class RulesPage : Page
         ServiceLocator.Configuration.Rules.Remove(selectedRule);
         RulesListView.SelectedItem = null;
         RefreshRules();
-        ServiceLocator.ConfigurationStore.Save(ServiceLocator.Configuration);
-        ServiceLocator.Engine.UpdateConfiguration(ServiceLocator.Configuration);
+        ServiceLocator.SaveAndApplyConfiguration();
     }
 
     private void RefreshRunningAppsButton_Click(object sender, RoutedEventArgs e)
@@ -129,8 +128,7 @@ public sealed partial class RulesPage : Page
 
         RefreshRules();
         RulesListView.SelectedItem = rule;
-        ServiceLocator.ConfigurationStore.Save(ServiceLocator.Configuration);
-        ServiceLocator.Engine.UpdateConfiguration(ServiceLocator.Configuration);
+        ServiceLocator.SaveAndApplyConfiguration();
     }
 
     private void EvaluateButton_Click(object sender, RoutedEventArgs e)

@@ -63,7 +63,7 @@ public sealed partial class DashboardPage : Page
         }
 
         ServiceLocator.Configuration.ProtectionEnabled = ProtectionToggle.IsOn;
-        ServiceLocator.Engine.UpdateConfiguration(ServiceLocator.Configuration);
+        ServiceLocator.ApplyConfiguration();
         UpdateProtectionStatusText();
     }
 
@@ -74,7 +74,7 @@ public sealed partial class DashboardPage : Page
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        ServiceLocator.ConfigurationStore.Save(ServiceLocator.Configuration);
+        ServiceLocator.SaveConfiguration();
         ServiceLocator.Log.Info("UI", "設定を保存しました");
     }
 
@@ -93,7 +93,7 @@ public sealed partial class DashboardPage : Page
             _isLoading = false;
         }
 
-        ServiceLocator.Engine.UpdateConfiguration(ServiceLocator.Configuration);
+        ServiceLocator.ApplyConfiguration();
         ServiceLocator.Log.Info("UI", "設定と表示情報を再読み込みしました");
     }
 

@@ -21,3 +21,10 @@ public enum GuardLogLevel
     Error,
     Critical
 }
+
+public enum CloseButtonBehavior
+{
+    Ask,
+    MinimizeToTray,
+    ExitApplication
+}

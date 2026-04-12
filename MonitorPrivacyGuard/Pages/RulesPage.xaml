@@ -4,6 +4,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:models="using:MonitorPrivacyGuard.Models"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
@@ -241,19 +242,19 @@
                             MaxHeight="180"
                             SelectionMode="Multiple">
                             <ListView.ItemTemplate>
-                                <DataTemplate>
+                                <DataTemplate x:DataType="models:ScreenDescriptor">
                                     <StackPanel Orientation="Horizontal" Spacing="8" Padding="4,6">
                                         <FontIcon
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                             FontSize="16"
                                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                             Glyph="&#xE7F4;" />
-                                        <TextBlock Text="{Binding DisplayText}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{x:Bind DisplayText}" VerticalAlignment="Center" />
                                         <Border
                                             Padding="6,2"
                                             Background="{ThemeResource AccentFillColorDefaultBrush}"
                                             CornerRadius="4"
-                                            Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}">
+                                            Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock
                                                 FontSize="11"
                                                 FontWeight="SemiBold"

@@ -7,6 +7,12 @@ public sealed class GuardConfiguration
 {
     public bool ProtectionEnabled { get; set; } = true;
 
+    public bool StartWithWindows { get; set; }
+
+    public bool StartMinimized { get; set; }
+
+    public CloseButtonBehavior CloseButtonBehavior { get; set; } = CloseButtonBehavior.Ask;
+
     public List<AppRule> Rules { get; set; } = [];
 }
 
