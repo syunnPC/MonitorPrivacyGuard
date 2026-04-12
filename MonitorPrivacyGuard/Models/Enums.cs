@@ -1,0 +1,23 @@
+namespace MonitorPrivacyGuard.Models;
+
+public enum ListMode
+{
+    Whitelist,
+    Blacklist
+}
+
+public enum EffectType
+{
+    SolidFill,
+    Blur,
+    PseudoTransparentExperimental
+}
+
+public enum GuardLogLevel
+{
+    Trace,
+    Info,
+    Warning,
+    Error,
+    Critical
+}
