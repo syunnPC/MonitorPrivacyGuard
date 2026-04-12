@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text.Json;
 using MonitorPrivacyGuard.Models;
+using MonitorPrivacyGuard.Serialization;
 
 namespace MonitorPrivacyGuard.Services;
 
@@ -74,7 +75,17 @@ public sealed class GuardLogService
                 LastError = message;
             }
 
-            File.AppendAllText(_logPath, JsonSerializer.Serialize(entry) + Environment.NewLine);
+            GuardLogRecord record = new(
+                entry.Timestamp,
+                entry.Module,
+                entry.Level,
+                entry.Message,
+                entry.RuleId,
+                entry.Hwnd?.ToInt64(),
+                entry.ProcessId,
+                entry.ScreenId);
+
+            File.AppendAllText(_logPath, JsonSerializer.Serialize(record, LogJsonContext.Default.GuardLogRecord) + Environment.NewLine);
         }
 
         EntryWritten?.Invoke(this, entry);

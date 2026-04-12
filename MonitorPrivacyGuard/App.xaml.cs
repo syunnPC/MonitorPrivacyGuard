@@ -1,20 +1,6 @@
-﻿using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Data;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Navigation;
-using Microsoft.UI.Xaml.Shapes;
+using Microsoft.UI.Xaml;
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices.WindowsRuntime;
-using Windows.ApplicationModel;
-using Windows.ApplicationModel.Activation;
-using Windows.Foundation;
-using Windows.Foundation.Collections;
 
 // To learn more about WinUI, the WinUI project structure,
 // and more about our project templates, see: http://aka.ms/winui-project-info.
@@ -27,6 +13,11 @@ namespace MonitorPrivacyGuard
     public partial class App : Application
     {
         private Window? _window;
+
+        /// <summary>
+        /// メインウインドウの HWND。ページからファイルピッカー等で使用する。
+        /// </summary>
+        public static IntPtr MainWindowHandle { get; private set; }
 
         /// <summary>
         /// Initializes the singleton application object.  This is the first line of authored code
@@ -47,6 +38,14 @@ namespace MonitorPrivacyGuard
         {
             _window = new MainWindow();
             _window.Activate();
+        }
+
+        /// <summary>
+        /// メインウインドウの HWND をアプリケーションスコープに登録する。
+        /// </summary>
+        internal static void RegisterMainWindowHandle(IntPtr hwnd)
+        {
+            MainWindowHandle = hwnd;
         }
 
         private static void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)

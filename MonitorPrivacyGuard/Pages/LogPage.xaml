@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="MonitorPrivacyGuard.Pages.LogPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <Grid Padding="36,28,36,24" RowSpacing="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ヘッダー -->
+        <TextBlock
+            FontSize="28"
+            FontWeight="SemiBold"
+            Text="ログ" />
+
+        <!-- フィルタバー -->
+        <Border
+            Grid.Row="1"
+            Padding="16,12"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock VerticalAlignment="Center" Text="レベル:" />
+                    <ComboBox
+                        x:Name="LevelFilterComboBox"
+                        MinWidth="120"
+                        SelectedIndex="0"
+                        SelectionChanged="LevelFilterComboBox_SelectionChanged">
+                        <ComboBoxItem Content="すべて" />
+                        <ComboBoxItem Content="Trace" />
+                        <ComboBoxItem Content="Info" />
+                        <ComboBoxItem Content="Warning" />
+                        <ComboBoxItem Content="Error" />
+                        <ComboBoxItem Content="Critical" />
+                    </ComboBox>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock VerticalAlignment="Center" Text="モジュール:" />
+                    <ComboBox
+                        x:Name="ModuleFilterComboBox"
+                        MinWidth="140"
+                        SelectedIndex="0"
+                        SelectionChanged="ModuleFilterComboBox_SelectionChanged">
+                        <ComboBoxItem Content="すべて" />
+                    </ComboBox>
+                </StackPanel>
+
+                <Button Click="ClearLogButton_Click" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon
+                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                            FontSize="14"
+                            Glyph="&#xE74D;" />
+                        <TextBlock Text="クリア" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- ログ一覧 -->
+        <ListView x:Name="LogListView" Grid.Row="2">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <Grid Padding="10,8" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="100" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="{Binding TimestampText}" />
+
+                        <Border
+                            Grid.Column="1"
+                            MinWidth="64"
+                            Padding="8,2"
+                            HorizontalAlignment="Center"
+                            Background="{Binding Level, Converter={StaticResource LogLevelToBrush}}"
+                            CornerRadius="4">
+                            <TextBlock
+                                FontSize="11"
+                                FontWeight="SemiBold"
+                                Foreground="White"
+                                HorizontalAlignment="Center"
+                                Text="{Binding Level}" />
+                        </Border>
+
+                        <TextBlock
+                            Grid.Column="2"
+                            FontSize="12"
+                            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                            Text="{Binding Module}" />
+
+                        <TextBlock
+                            Grid.Column="3"
+                            FontSize="13"
+                            Text="{Binding Message}"
+                            TextWrapping="Wrap" />
+                    </Grid>
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
+    </Grid>
+</Page>

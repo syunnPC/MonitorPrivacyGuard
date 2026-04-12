@@ -2,16 +2,12 @@ using System;
 using System.IO;
 using System.Text.Json;
 using MonitorPrivacyGuard.Models;
+using MonitorPrivacyGuard.Serialization;
 
 namespace MonitorPrivacyGuard.Services;
 
 public sealed class ConfigurationStore
 {
-    private static readonly JsonSerializerOptions s_options = new()
-    {
-        WriteIndented = true
-    };
-
     private readonly GuardLogService _log;
     private readonly string _settingsPath;
 
@@ -37,7 +33,7 @@ public sealed class ConfigurationStore
         try
         {
             string json = File.ReadAllText(_settingsPath);
-            return JsonSerializer.Deserialize<GuardConfiguration>(json, s_options) ?? new GuardConfiguration();
+            return JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration();
         }
         catch (Exception exception)
         {
@@ -58,7 +54,7 @@ public sealed class ConfigurationStore
 
     public void Save(GuardConfiguration configuration)
     {
-        string json = JsonSerializer.Serialize(configuration, s_options);
+        string json = JsonSerializer.Serialize(configuration, ConfigJsonContext.Default.GuardConfiguration);
         File.WriteAllText(_settingsPath, json);
         _log.Info("Config", "設定を保存しました");
     }

@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="MonitorPrivacyGuard.Pages.DashboardPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    mc:Ignorable="d">
+
+    <ScrollViewer Padding="36,28,36,24">
+        <StackPanel Spacing="24">
+
+            <!-- セクションヘッダー -->
+            <TextBlock
+                FontSize="28"
+                FontWeight="SemiBold"
+                Text="ダッシュボード" />
+
+            <!-- ステータスカード群 -->
+            <Grid ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- ルール数カード -->
+                <Border
+                    Grid.Column="0"
+                    Padding="24,20"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                FontSize="20"
+                                Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                Glyph="&#xE8FD;" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="登録ルール" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="RuleCountText"
+                            FontSize="36"
+                            FontWeight="Bold"
+                            Text="0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 追跡中ウインドウ数カード -->
+                <Border
+                    Grid.Column="1"
+                    Padding="24,20"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                FontSize="20"
+                                Foreground="#4CAF50"
+                                Glyph="&#xE7B3;" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="追跡中ウインドウ" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="TrackedCountText"
+                            FontSize="36"
+                            FontWeight="Bold"
+                            Text="0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- オーバーレイ数カード -->
+                <Border
+                    Grid.Column="2"
+                    Padding="24,20"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                    <StackPanel Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon
+                                VerticalAlignment="Center"
+                                FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                FontSize="20"
+                                Foreground="#FF9800"
+                                Glyph="&#xE739;" />
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="適用中オーバーレイ" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="OverlayCountText"
+                            FontSize="36"
+                            FontWeight="Bold"
+                            Text="0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 保護トグルカード -->
+            <Border
+                Padding="24,20"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="保護状態" />
+                        <TextBlock
+                            x:Name="ProtectionStatusText"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Text="保護が有効です" />
+                    </StackPanel>
+
+                    <ToggleSwitch
+                        x:Name="ProtectionToggle"
+                        Grid.Column="1"
+                        VerticalAlignment="Center"
+                        Toggled="ProtectionToggle_Toggled" />
+                </Grid>
+            </Border>
+
+            <!-- クイック操作 -->
+            <Border
+                Padding="24,20"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8">
+                <StackPanel Spacing="12">
+                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="クイック操作" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Click="EvaluateButton_Click" Style="{ThemeResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon
+                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                    FontSize="16"
+                                    Glyph="&#xE72C;" />
+                                <TextBlock Text="今すぐ評価" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="SaveButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon
+                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                    FontSize="16"
+                                    Glyph="&#xE74E;" />
+                                <TextBlock Text="設定を保存" />
+                            </StackPanel>
+                        </Button>
+                        <Button Click="RefreshButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon
+                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                    FontSize="16"
+                                    Glyph="&#xE72C;" />
+                                <TextBlock Text="再読み込み" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- エラー通知 -->
+            <InfoBar
+                x:Name="LastErrorBar"
+                IsClosable="True"
+                IsOpen="False"
+                Severity="Error"
+                Title="最終エラー" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -1,15 +1,12 @@
 using System;
-using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.IO;
-using System.Linq;
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using MonitorPrivacyGuard.Models;
+using MonitorPrivacyGuard.Pages;
 using MonitorPrivacyGuard.Services;
-using Windows.Storage.Pickers;
 using WinRT.Interop;
 
 namespace MonitorPrivacyGuard;
@@ -20,12 +17,9 @@ public sealed partial class MainWindow : Window
     private readonly ConfigurationStore _configurationStore;
     private readonly NativeProtectionEngine _engine;
     private readonly NotificationAreaService _notificationAreaService;
-    private readonly ObservableCollection<GuardLogEntry> _logEntries = [];
     private readonly IntPtr _hwnd;
     private readonly AppWindow _appWindow;
 
-    private GuardConfiguration _configuration;
-    private bool _isLoading;
     private bool _allowClose;
 
     public MainWindow()
@@ -33,179 +27,66 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
 
         _configurationStore = new ConfigurationStore(_log);
-        _configuration = _configurationStore.Load();
+        GuardConfiguration configuration = _configurationStore.Load();
         _engine = new NativeProtectionEngine(_log);
         _notificationAreaService = new NotificationAreaService();
 
         _hwnd = WindowNative.GetWindowHandle(this);
+        App.RegisterMainWindowHandle(_hwnd);
+
         WindowId windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
         _appWindow.Title = "Monitor Privacy Guard";
-        _appWindow.Resize(new Windows.Graphics.SizeInt32(1180, 780));
+        _appWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
         _appWindow.Closing += AppWindow_Closing;
 
-        _engine.SnapshotUpdated += Engine_SnapshotUpdated;
-        _log.EntryWritten += Log_EntryWritten;
+        // カスタムタイトルバーの設定
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+
+        // サービスロケータへ登録
+        ServiceLocator.Initialize(_log, _configurationStore, _engine, configuration);
+
+        // 通知領域イベント
         _notificationAreaService.ShowRequested += (_, _) => ShowFromTray();
         _notificationAreaService.ToggleProtectionRequested += (_, _) => ToggleProtectionFromTray();
         _notificationAreaService.ExitRequested += (_, _) => ExitApplication();
+        _notificationAreaService.SetProtectionEnabled(configuration.ProtectionEnabled);
 
-        LogListView.ItemsSource = _logEntries;
-        LoadConfigurationIntoUi();
-        RefreshScreens();
-        RefreshRunningApps();
-        _engine.Start(_configuration);
+        // スナップショット更新で保護状態インジケータを反映
+        _engine.SnapshotUpdated += Engine_SnapshotUpdated;
+
+        // エンジン開始
+        _engine.Start(configuration);
+
+        // デフォルトページへ遷移
+        NavView.SelectedItem = NavView.MenuItems[0];
+        ContentFrame.Navigate(typeof(DashboardPage));
+
+        UpdateProtectionIndicator(configuration.ProtectionEnabled);
     }
 
-    private void ProtectionToggle_Toggled(object sender, RoutedEventArgs e)
+    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
-        if (_isLoading)
+        if (args.InvokedItemContainer is not NavigationViewItem item)
         {
             return;
         }
 
-        _configuration.ProtectionEnabled = ProtectionToggle.IsOn;
-        _notificationAreaService.SetProtectionEnabled(_configuration.ProtectionEnabled);
-        _engine.UpdateConfiguration(_configuration);
-    }
-
-    private void SaveButton_Click(object sender, RoutedEventArgs e)
-    {
-        SaveConfiguration();
-    }
-
-    private void RefreshButton_Click(object sender, RoutedEventArgs e)
-    {
-        _configuration = _configurationStore.Load();
-        LoadConfigurationIntoUi();
-        RefreshScreens();
-        RefreshRunningApps();
-        _engine.UpdateConfiguration(_configuration);
-        _log.Info("UI", "設定と表示情報を再読み込みしました");
-    }
-
-    private void RefreshRunningAppsButton_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshRunningApps();
-    }
-
-    private void RunningAppsComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (RunningAppsComboBox.SelectedItem is RunningWindowInfo window)
+        string tag = item.Tag?.ToString() ?? string.Empty;
+        Type? pageType = tag switch
         {
-            DisplayNameTextBox.Text = window.DisplayName;
-            ExePathTextBox.Text = window.ExecutablePath;
-        }
-    }
-
-    private void UseRunningAppButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (RunningAppsComboBox.SelectedItem is RunningWindowInfo window)
-        {
-            DisplayNameTextBox.Text = window.DisplayName;
-            ExePathTextBox.Text = window.ExecutablePath;
-        }
-    }
-
-    private async void BrowseExeButton_Click(object sender, RoutedEventArgs e)
-    {
-        FileOpenPicker picker = new()
-        {
-            SuggestedStartLocation = PickerLocationId.ComputerFolder
+            "Dashboard" => typeof(DashboardPage),
+            "Rules" => typeof(RulesPage),
+            "Screens" => typeof(ScreensPage),
+            "Status" => typeof(StatusPage),
+            "Log" => typeof(LogPage),
+            _ => null
         };
 
-        picker.FileTypeFilter.Add(".exe");
-        InitializeWithWindow.Initialize(picker, _hwnd);
-
-        Windows.Storage.StorageFile? file = await picker.PickSingleFileAsync();
-        if (file is not null)
+        if (pageType is not null && ContentFrame.CurrentSourcePageType != pageType)
         {
-            ExePathTextBox.Text = file.Path;
-            if (string.IsNullOrWhiteSpace(DisplayNameTextBox.Text))
-            {
-                DisplayNameTextBox.Text = Path.GetFileNameWithoutExtension(file.Path);
-            }
-        }
-    }
-
-    private void NewRuleButton_Click(object sender, RoutedEventArgs e)
-    {
-        RulesListView.SelectedItem = null;
-        DisplayNameTextBox.Text = string.Empty;
-        ExePathTextBox.Text = string.Empty;
-        ListModeComboBox.SelectedIndex = 1;
-        EffectTypeComboBox.SelectedIndex = 0;
-        ColorTextBox.Text = "#101010";
-        OpacitySlider.Value = 230;
-        ScreenListView.SelectedItems.Clear();
-    }
-
-    private void DeleteRuleButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (RulesListView.SelectedItem is not AppRule selectedRule)
-        {
-            return;
-        }
-
-        _configuration.Rules.Remove(selectedRule);
-        RulesListView.SelectedItem = null;
-        RefreshRules();
-        SaveConfiguration();
-        _engine.UpdateConfiguration(_configuration);
-    }
-
-    private void ApplyRuleButton_Click(object sender, RoutedEventArgs e)
-    {
-        string executablePath = ExePathTextBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(executablePath))
-        {
-            _log.Warning("UI", "実行ファイルが指定されていません");
-            return;
-        }
-
-        AppRule rule = RulesListView.SelectedItem as AppRule ?? new AppRule();
-        rule.DisplayName = string.IsNullOrWhiteSpace(DisplayNameTextBox.Text)
-            ? Path.GetFileNameWithoutExtension(executablePath)
-            : DisplayNameTextBox.Text.Trim();
-        rule.ExecutablePath = executablePath;
-        rule.ListMode = ListModeComboBox.SelectedIndex == 0 ? ListMode.Whitelist : ListMode.Blacklist;
-        rule.EffectType = (EffectType)Math.Max(0, EffectTypeComboBox.SelectedIndex);
-        rule.EffectParameters.SolidColor = string.IsNullOrWhiteSpace(ColorTextBox.Text) ? "#101010" : ColorTextBox.Text.Trim();
-        rule.EffectParameters.Opacity = (byte)Math.Clamp((int)Math.Round(OpacitySlider.Value), 0, 255);
-        rule.TargetScreens = ScreenListView.SelectedItems.OfType<ScreenDescriptor>()
-            .Select(screen => screen.ScreenId)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        if (!_configuration.Rules.Contains(rule))
-        {
-            _configuration.Rules.Add(rule);
-        }
-
-        RefreshRules();
-        RulesListView.SelectedItem = rule;
-        SaveConfiguration();
-        _engine.UpdateConfiguration(_configuration);
-    }
-
-    private void EvaluateButton_Click(object sender, RoutedEventArgs e)
-    {
-        _engine.RequestEvaluation();
-    }
-
-    private void RulesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (RulesListView.SelectedItem is AppRule rule)
-        {
-            LoadRuleIntoEditor(rule);
-        }
-    }
-
-    private void OpacitySlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        if (OpacityLabel is not null)
-        {
-            OpacityLabel.Text = $"不透明度: {(int)Math.Round(e.NewValue)}";
+            ContentFrame.Navigate(pageType);
         }
     }
 
@@ -213,26 +94,17 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            RuleCountBar.Message = $"{snapshot.RuleCount}";
-            TrackedCountBar.Message = $"{snapshot.TrackedWindowCount}";
-            OverlayCountBar.Message = $"{snapshot.OverlayCount}";
-            StatusListView.ItemsSource = snapshot.Windows;
-
-            LastErrorBar.IsOpen = !string.IsNullOrWhiteSpace(snapshot.LastError);
-            LastErrorBar.Message = snapshot.LastError ?? string.Empty;
+            bool isProtecting = ServiceLocator.Configuration.ProtectionEnabled;
+            UpdateProtectionIndicator(isProtecting);
         });
     }
 
-    private void Log_EntryWritten(object? sender, GuardLogEntry entry)
+    private void UpdateProtectionIndicator(bool isProtecting)
     {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            _logEntries.Insert(0, entry);
-            while (_logEntries.Count > 500)
-            {
-                _logEntries.RemoveAt(_logEntries.Count - 1);
-            }
-        });
+        ProtectionIndicator.Fill = isProtecting
+            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 76, 175, 80))
+            : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 158, 158, 158));
+        ProtectionIndicatorText.Text = isProtecting ? "保護中" : "停止中";
     }
 
     private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -244,74 +116,6 @@ public sealed partial class MainWindow : Window
 
         args.Cancel = true;
         _ = ShellNativeMethods.ShowWindow(_hwnd, ShellNativeMethods.SwHide);
-    }
-
-    private void LoadConfigurationIntoUi()
-    {
-        _isLoading = true;
-        try
-        {
-            ProtectionToggle.IsOn = _configuration.ProtectionEnabled;
-            _notificationAreaService.SetProtectionEnabled(_configuration.ProtectionEnabled);
-            RefreshRules();
-        }
-        finally
-        {
-            _isLoading = false;
-        }
-    }
-
-    private void LoadRuleIntoEditor(AppRule rule)
-    {
-        DisplayNameTextBox.Text = rule.DisplayName;
-        ExePathTextBox.Text = rule.ExecutablePath;
-        ListModeComboBox.SelectedIndex = rule.ListMode == ListMode.Whitelist ? 0 : 1;
-        EffectTypeComboBox.SelectedIndex = (int)rule.EffectType;
-        ColorTextBox.Text = rule.EffectParameters.SolidColor;
-        OpacitySlider.Value = rule.EffectParameters.Opacity;
-        ScreenListView.SelectedItems.Clear();
-
-        foreach (ScreenDescriptor screen in ScreenListView.Items.OfType<ScreenDescriptor>())
-        {
-            if (rule.TargetScreens.Contains(screen.ScreenId, StringComparer.OrdinalIgnoreCase))
-            {
-                ScreenListView.SelectedItems.Add(screen);
-            }
-        }
-    }
-
-    private void RefreshRules()
-    {
-        AppRule? selectedRule = RulesListView.SelectedItem as AppRule;
-        RulesListView.ItemsSource = null;
-        RulesListView.ItemsSource = _configuration.Rules;
-
-        if (selectedRule is not null && _configuration.Rules.Contains(selectedRule))
-        {
-            RulesListView.SelectedItem = selectedRule;
-        }
-    }
-
-    private void RefreshRunningApps()
-    {
-        RunningAppsComboBox.ItemsSource = _engine.GetRunningWindows();
-    }
-
-    private void RefreshScreens()
-    {
-        IReadOnlyList<ScreenDescriptor> screens = _engine.GetScreens();
-        ScreenListView.ItemsSource = screens;
-        ScreensOverviewListView.ItemsSource = screens;
-
-        if (RulesListView.SelectedItem is AppRule rule)
-        {
-            LoadRuleIntoEditor(rule);
-        }
-    }
-
-    private void SaveConfiguration()
-    {
-        _configurationStore.Save(_configuration);
     }
 
     private void ShowFromTray()
@@ -327,7 +131,10 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
-            ProtectionToggle.IsOn = !ProtectionToggle.IsOn;
+            ServiceLocator.Configuration.ProtectionEnabled = !ServiceLocator.Configuration.ProtectionEnabled;
+            _engine.UpdateConfiguration(ServiceLocator.Configuration);
+            _notificationAreaService.SetProtectionEnabled(ServiceLocator.Configuration.ProtectionEnabled);
+            UpdateProtectionIndicator(ServiceLocator.Configuration.ProtectionEnabled);
         });
     }
 
@@ -336,7 +143,7 @@ public sealed partial class MainWindow : Window
         DispatcherQueue.TryEnqueue(() =>
         {
             _allowClose = true;
-            SaveConfiguration();
+            _configurationStore.Save(ServiceLocator.Configuration);
             _engine.Dispose();
             _notificationAreaService.Dispose();
             Close();

@@ -12,266 +12,100 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid Padding="20" RowSpacing="16">
+    <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" Spacing="12">
-            <TextBlock
-                VerticalAlignment="Center"
-                FontSize="28"
-                FontWeight="SemiBold"
-                Text="Monitor Privacy Guard" />
-            <ToggleSwitch
-                x:Name="ProtectionToggle"
-                Header="保護"
-                Toggled="ProtectionToggle_Toggled" />
-            <Button Click="SaveButton_Click" Content="保存" />
-            <Button Click="RefreshButton_Click" Content="再読み込み" />
-        </StackPanel>
-
-        <Grid Grid.Row="1" ColumnSpacing="12">
+        <!-- カスタムタイトルバー -->
+        <Grid
+            x:Name="AppTitleBar"
+            Height="48"
+            Padding="16,0"
+            VerticalAlignment="Top">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
 
-            <InfoBar
-                x:Name="RuleCountBar"
-                Grid.Column="0"
-                IsOpen="True"
-                Severity="Informational"
-                Title="ルール" />
-            <InfoBar
-                x:Name="TrackedCountBar"
-                Grid.Column="1"
-                IsOpen="True"
-                Severity="Success"
-                Title="追跡中" />
-            <InfoBar
-                x:Name="OverlayCountBar"
+            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <FontIcon
+                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                    FontSize="18"
+                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                    Glyph="&#xE72E;" />
+                <TextBlock
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    VerticalAlignment="Center"
+                    Text="Monitor Privacy Guard" />
+            </StackPanel>
+
+            <!-- 保護状態インジケータ（タイトルバー右側） -->
+            <StackPanel
                 Grid.Column="2"
-                IsOpen="True"
-                Severity="Warning"
-                Title="オーバーレイ" />
-            <InfoBar
-                x:Name="LastErrorBar"
-                Grid.Column="3"
-                IsOpen="False"
-                Severity="Error"
-                Title="最終エラー" />
+                Orientation="Horizontal"
+                Spacing="8"
+                VerticalAlignment="Center">
+                <Ellipse
+                    x:Name="ProtectionIndicator"
+                    Width="8"
+                    Height="8"
+                    VerticalAlignment="Center"
+                    Fill="#4CAF50" />
+                <TextBlock
+                    x:Name="ProtectionIndicatorText"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    VerticalAlignment="Center"
+                    Text="保護中" />
+            </StackPanel>
         </Grid>
 
-        <TabView Grid.Row="2">
-            <TabViewItem Header="保護対象">
-                <Grid Padding="0,12,0,0" ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="2*" />
-                        <ColumnDefinition Width="3*" />
-                    </Grid.ColumnDefinitions>
+        <!-- NavigationView + Frame -->
+        <NavigationView
+            x:Name="NavView"
+            Grid.Row="1"
+            IsBackButtonVisible="Collapsed"
+            IsSettingsVisible="False"
+            PaneDisplayMode="Left"
+            ItemInvoked="NavView_ItemInvoked"
+            OpenPaneLength="220">
 
-                    <Grid RowSpacing="8">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+            <NavigationView.MenuItems>
+                <NavigationViewItem Content="ダッシュボード" Tag="Dashboard">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE80F;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="保護対象" Tag="Rules">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FD;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="スクリーン" Tag="Screens">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7F4;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
 
-                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="登録済みルール" />
-                        <ListView
-                            x:Name="RulesListView"
-                            Grid.Row="1"
-                            SelectionChanged="RulesListView_SelectionChanged">
-                            <ListView.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Padding="6" Spacing="2">
-                                        <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
-                                        <TextBlock Opacity="0.75" Text="{Binding ExecutablePath}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Opacity="0.75" Text="{Binding RuleSummary}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
+                <NavigationViewItemSeparator />
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
-                            <Button Click="NewRuleButton_Click" Content="新規" />
-                            <Button Click="DeleteRuleButton_Click" Content="削除" />
-                        </StackPanel>
-                    </Grid>
+                <NavigationViewItem Content="実行状態" Tag="Status">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem Content="ログ" Tag="Log">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE7BA;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
 
-                    <ScrollViewer Grid.Column="1">
-                        <StackPanel Spacing="12">
-                            <TextBlock FontSize="18" FontWeight="SemiBold" Text="ルール編集" />
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="実行中アプリから選択" />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ComboBox
-                                        x:Name="RunningAppsComboBox"
-                                        DisplayMemberPath="DisplayText"
-                                        HorizontalAlignment="Stretch"
-                                        SelectionChanged="RunningAppsComboBox_SelectionChanged" />
-                                    <Button Grid.Column="1" Click="RefreshRunningAppsButton_Click" Content="更新" />
-                                    <Button Grid.Column="2" Click="UseRunningAppButton_Click" Content="使用" />
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="表示名" />
-                                <TextBox x:Name="DisplayNameTextBox" />
-                            </StackPanel>
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="実行ファイル" />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="ExePathTextBox" />
-                                    <Button Grid.Column="1" Click="BrowseExeButton_Click" Content="参照" />
-                                </Grid>
-                            </StackPanel>
-
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="リスト方式" />
-                                    <ComboBox x:Name="ListModeComboBox" SelectedIndex="1">
-                                        <ComboBoxItem Content="ホワイトリスト" />
-                                        <ComboBoxItem Content="ブラックリスト" />
-                                    </ComboBox>
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="1" Spacing="6">
-                                    <TextBlock Text="エフェクト" />
-                                    <ComboBox x:Name="EffectTypeComboBox" SelectedIndex="0">
-                                        <ComboBoxItem Content="単色塗り" />
-                                        <ComboBoxItem Content="ぼかし（単色へフォールバック）" />
-                                        <ComboBoxItem Content="疑似透明（検証）" />
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="2*" />
-                                </Grid.ColumnDefinitions>
-
-                                <StackPanel Spacing="6">
-                                    <TextBlock Text="色 (#RRGGBB)" />
-                                    <TextBox x:Name="ColorTextBox" Text="#101010" />
-                                </StackPanel>
-
-                                <StackPanel Grid.Column="1" Spacing="6">
-                                    <TextBlock x:Name="OpacityLabel" Text="不透明度: 230" />
-                                    <Slider
-                                        x:Name="OpacitySlider"
-                                        Maximum="255"
-                                        Minimum="20"
-                                        StepFrequency="1"
-                                        Value="230"
-                                        ValueChanged="OpacitySlider_ValueChanged" />
-                                </StackPanel>
-                            </Grid>
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="対象スクリーン" />
-                                <ListView
-                                    x:Name="ScreenListView"
-                                    DisplayMemberPath="DisplayText"
-                                    MaxHeight="180"
-                                    SelectionMode="Multiple" />
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button Click="ApplyRuleButton_Click" Content="ルールを適用" />
-                                <Button Click="EvaluateButton_Click" Content="今すぐ評価" />
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
-                </Grid>
-            </TabViewItem>
-
-            <TabViewItem Header="スクリーン">
-                <ListView x:Name="ScreensOverviewListView" Padding="0,12,0,0">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Padding="8" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="160" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="100" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock FontWeight="SemiBold" Text="{Binding DeviceName}" />
-                                <TextBlock Grid.Column="1" Text="{Binding DisplayText}" />
-                                <TextBlock Grid.Column="2" Text="{Binding IsPrimary}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </TabViewItem>
-
-            <TabViewItem Header="実行状態">
-                <ListView x:Name="StatusListView" Padding="0,12,0,0">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Padding="8" ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="90" />
-                                    <ColumnDefinition Width="110" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="160" />
-                                    <ColumnDefinition Width="180" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding RuleId}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="1" Text="{Binding ProcessId}" />
-                                <TextBlock Grid.Column="2" Text="{Binding HwndText}" />
-                                <TextBlock Grid.Column="3" Text="{Binding WindowTitle}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="4" Text="{Binding BoundsText}" />
-                                <TextBlock Grid.Column="5" Text="{Binding ScreensText}" TextTrimming="CharacterEllipsis" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </TabViewItem>
-
-            <TabViewItem Header="ログ">
-                <ListView x:Name="LogListView" Padding="0,12,0,0">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <Grid Padding="6" ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="150" />
-                                    <ColumnDefinition Width="90" />
-                                    <ColumnDefinition Width="120" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding TimestampText}" />
-                                <TextBlock Grid.Column="1" Text="{Binding Level}" />
-                                <TextBlock Grid.Column="2" Text="{Binding Module}" />
-                                <TextBlock Grid.Column="3" Text="{Binding Message}" TextWrapping="Wrap" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
-            </TabViewItem>
-        </TabView>
+            <Frame x:Name="ContentFrame" />
+        </NavigationView>
     </Grid>
 </Window>

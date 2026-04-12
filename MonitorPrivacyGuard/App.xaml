@@ -3,6 +3,7 @@
     x:Class="MonitorPrivacyGuard.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:MonitorPrivacyGuard.Converters"
     xmlns:local="using:MonitorPrivacyGuard">
     <Application.Resources>
         <ResourceDictionary>
@@ -10,7 +11,13 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
-            <!-- Other app resources here -->
+
+            <!-- グローバルコンバーター -->
+            <converters:BoolToEnabledBrushConverter x:Key="BoolToEnabledBrush" />
+            <converters:BoolToPrimaryTextConverter x:Key="BoolToPrimaryText" />
+            <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <converters:ScreensToStatusBrushConverter x:Key="ScreensToStatusBrush" />
+            <converters:LogLevelToBrushConverter x:Key="LogLevelToBrush" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>

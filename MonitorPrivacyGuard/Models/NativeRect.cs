@@ -1,11 +1,13 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Text.Json.Serialization;
 
 namespace MonitorPrivacyGuard.Models;
 
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct NativeRect : IEquatable<NativeRect>
 {
+    [JsonConstructor]
     public NativeRect(int left, int top, int right, int bottom)
     {
         Left = left;

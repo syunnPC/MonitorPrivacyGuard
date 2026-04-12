@@ -5,16 +5,12 @@ using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using MonitorPrivacyGuard.Models;
+using MonitorPrivacyGuard.Serialization;
 
 namespace MonitorPrivacyGuard.Services;
 
 public sealed class NativeProtectionEngine : IDisposable
 {
-    private static readonly JsonSerializerOptions s_jsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly GuardLogService _log;
     private readonly Timer _snapshotTimer;
     private readonly NativeLogCallback _logCallback;
@@ -76,7 +72,7 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         string json = ReadNativeString(NativeMethods.MpgGetRunningWindowsJson);
-        return JsonSerializer.Deserialize<List<NativeRunningWindowDto>>(json, s_jsonOptions)?
+        return JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeRunningWindowDto)?
             .Select(window => new RunningWindowInfo(
                 new IntPtr(window.Hwnd),
                 window.ProcessId,
@@ -91,7 +87,7 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         string json = ReadNativeString(NativeMethods.MpgGetScreensJson);
-        return JsonSerializer.Deserialize<List<NativeScreenDto>>(json, s_jsonOptions)?
+        return JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeScreenDto)?
             .Select(screen => new ScreenDescriptor(
                 screen.ScreenId ?? string.Empty,
                 screen.DeviceName ?? string.Empty,
@@ -125,7 +121,7 @@ public sealed class NativeProtectionEngine : IDisposable
         try
         {
             string json = ReadNativeString(NativeMethods.MpgGetSnapshotJson);
-            NativeSnapshotDto? snapshot = JsonSerializer.Deserialize<NativeSnapshotDto>(json, s_jsonOptions);
+            NativeSnapshotDto? snapshot = JsonSerializer.Deserialize(json, NativeJsonContext.Default.NativeSnapshotDto);
             if (snapshot is null)
             {
                 return;
@@ -206,66 +202,6 @@ public sealed class NativeProtectionEngine : IDisposable
         long hwnd,
         int processId,
         string screenId);
-
-    private sealed class NativeRunningWindowDto
-    {
-        public long Hwnd { get; set; }
-
-        public int ProcessId { get; set; }
-
-        public string? ExecutablePath { get; set; }
-
-        public string? DisplayName { get; set; }
-
-        public string? WindowTitle { get; set; }
-
-        public NativeRect Bounds { get; set; }
-    }
-
-    private sealed class NativeScreenDto
-    {
-        public string? ScreenId { get; set; }
-
-        public string? DeviceName { get; set; }
-
-        public NativeRect Bounds { get; set; }
-
-        public NativeRect WorkArea { get; set; }
-
-        public bool IsPrimary { get; set; }
-
-        public int TopologyGeneration { get; set; }
-    }
-
-    private sealed class NativeSnapshotDto
-    {
-        public int RuleCount { get; set; }
-
-        public int TrackedWindowCount { get; set; }
-
-        public int OverlayCount { get; set; }
-
-        public string? LastError { get; set; }
-
-        public List<NativeProtectedWindowStatusDto> Windows { get; set; } = [];
-    }
-
-    private sealed class NativeProtectedWindowStatusDto
-    {
-        public string? RuleId { get; set; }
-
-        public int ProcessId { get; set; }
-
-        public long Hwnd { get; set; }
-
-        public string? WindowTitle { get; set; }
-
-        public NativeRect CurrentBounds { get; set; }
-
-        public List<string> IntersectingScreens { get; set; } = [];
-
-        public int EffectType { get; set; }
-    }
 
     private static partial class NativeMethods
     {

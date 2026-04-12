@@ -99,6 +99,7 @@ struct ScreenDescriptor
 {
     std::wstring ScreenId{};
     std::wstring DeviceName{};
+    std::wstring RawDeviceName{};
     NativeRect Bounds{};
     NativeRect WorkArea{};
     bool IsPrimary{};
@@ -845,6 +846,7 @@ private:
             context->Screens->push_back(ScreenDescriptor{
                 deviceName,
                 deviceName,
+                deviceName,
                 NativeRect{ monitorInfo.rcMonitor.left, monitorInfo.rcMonitor.top, monitorInfo.rcMonitor.right, monitorInfo.rcMonitor.bottom },
                 NativeRect{ monitorInfo.rcWork.left, monitorInfo.rcWork.top, monitorInfo.rcWork.right, monitorInfo.rcWork.bottom },
                 (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
@@ -860,6 +862,18 @@ private:
         ++m_topologyGeneration;
         EnumMonitorContext context{ &screens, m_topologyGeneration };
         EnumDisplayMonitors(nullptr, nullptr, MonitorEnumCallback, reinterpret_cast<LPARAM>(&context));
+
+        std::ranges::sort(screens, [](const ScreenDescriptor& first, const ScreenDescriptor& second) {
+            return first.RawDeviceName < second.RawDeviceName;
+            });
+
+        for (size_t index = 0; index < screens.size(); ++index)
+        {
+            std::wstring normalizedName = std::to_wstring(index + 1);
+            screens[index].ScreenId = normalizedName;
+            screens[index].DeviceName = normalizedName;
+        }
+
         return screens;
     }
 
@@ -933,7 +947,7 @@ private:
         std::vector<ScreenDescriptor> forbiddenScreens;
         for (const ScreenDescriptor& screen : screens)
         {
-            const bool isSelected = rule.TargetScreens.contains(screen.ScreenId);
+            const bool isSelected = rule.TargetScreens.contains(screen.ScreenId) || rule.TargetScreens.contains(screen.RawDeviceName);
             if ((rule.RuleListMode == ListMode::Blacklist && isSelected) || (rule.RuleListMode == ListMode::Whitelist && !isSelected))
             {
                 forbiddenScreens.push_back(screen);
