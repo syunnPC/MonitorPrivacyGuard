@@ -137,7 +137,13 @@ public sealed partial class RulesPage : Page
             return;
         }
 
-        AppRule rule = RulesListView.SelectedItem as AppRule ?? new AppRule();
+        AppRule? selectedRule = RulesListView.SelectedItem as AppRule;
+        AppRule? existingRule = FindRuleByExecutablePath(executablePath, selectedRule);
+        AppRule rule = existingRule ?? selectedRule ?? new AppRule();
+        bool removeSelectedRule = selectedRule is not null &&
+            existingRule is not null &&
+            !ReferenceEquals(selectedRule, existingRule);
+
         rule.DisplayName = string.IsNullOrWhiteSpace(DisplayNameTextBox.Text)
             ? Path.GetFileNameWithoutExtension(executablePath)
             : DisplayNameTextBox.Text.Trim();
@@ -156,6 +162,8 @@ public sealed partial class RulesPage : Page
             ActivationConditionToggle,
             ActivationMinMonitorNumberBox,
             ActivationMaxMonitorNumberBox,
+            ActivationDuplicateDisplayCheckBox,
+            ActivationTargetMonitorDuplicatedCheckBox,
             ActivationTimeCheckBox,
             ActivationStartTimePicker,
             ActivationEndTimePicker);
@@ -164,6 +172,8 @@ public sealed partial class RulesPage : Page
             DeactivationConditionToggle,
             DeactivationMinMonitorNumberBox,
             DeactivationMaxMonitorNumberBox,
+            DeactivationDuplicateDisplayCheckBox,
+            DeactivationTargetMonitorDuplicatedCheckBox,
             DeactivationTimeCheckBox,
             DeactivationStartTimePicker,
             DeactivationEndTimePicker);
@@ -178,6 +188,11 @@ public sealed partial class RulesPage : Page
         else
         {
             RulesWarningInfoBar.IsOpen = false;
+        }
+
+        if (removeSelectedRule)
+        {
+            ServiceLocator.Configuration.Rules.Remove(selectedRule!);
         }
 
         if (!ServiceLocator.Configuration.Rules.Contains(rule))
@@ -352,6 +367,8 @@ public sealed partial class RulesPage : Page
             ActivationConditionToggle,
             ActivationMinMonitorNumberBox,
             ActivationMaxMonitorNumberBox,
+            ActivationDuplicateDisplayCheckBox,
+            ActivationTargetMonitorDuplicatedCheckBox,
             ActivationTimeCheckBox,
             ActivationStartTimePicker,
             ActivationEndTimePicker);
@@ -360,6 +377,8 @@ public sealed partial class RulesPage : Page
             DeactivationConditionToggle,
             DeactivationMinMonitorNumberBox,
             DeactivationMaxMonitorNumberBox,
+            DeactivationDuplicateDisplayCheckBox,
+            DeactivationTargetMonitorDuplicatedCheckBox,
             DeactivationTimeCheckBox,
             DeactivationStartTimePicker,
             DeactivationEndTimePicker);
@@ -386,6 +405,13 @@ public sealed partial class RulesPage : Page
         {
             RulesListView.SelectedItem = selectedRule;
         }
+    }
+
+    private static AppRule? FindRuleByExecutablePath(string executablePath, AppRule? excludedRule)
+    {
+        return ServiceLocator.Configuration.Rules.FirstOrDefault(rule =>
+            !ReferenceEquals(rule, excludedRule) &&
+            ExecutablePathComparer.Equals(rule.ExecutablePath, executablePath));
     }
 
     private void RefreshRunningApps()
@@ -451,6 +477,8 @@ public sealed partial class RulesPage : Page
             ActivationConditionToggle,
             ActivationMinMonitorNumberBox,
             ActivationMaxMonitorNumberBox,
+            ActivationDuplicateDisplayCheckBox,
+            ActivationTargetMonitorDuplicatedCheckBox,
             ActivationTimeCheckBox,
             ActivationStartTimePicker,
             ActivationEndTimePicker);
@@ -458,6 +486,8 @@ public sealed partial class RulesPage : Page
             DeactivationConditionToggle,
             DeactivationMinMonitorNumberBox,
             DeactivationMaxMonitorNumberBox,
+            DeactivationDuplicateDisplayCheckBox,
+            DeactivationTargetMonitorDuplicatedCheckBox,
             DeactivationTimeCheckBox,
             DeactivationStartTimePicker,
             DeactivationEndTimePicker);
@@ -471,6 +501,8 @@ public sealed partial class RulesPage : Page
         ToggleSwitch conditionToggle,
         NumberBox minMonitorNumberBox,
         NumberBox maxMonitorNumberBox,
+        CheckBox duplicateDisplayCheckBox,
+        CheckBox targetMonitorDuplicatedCheckBox,
         CheckBox timeCheckBox,
         TimePicker startTimePicker,
         TimePicker endTimePicker)
@@ -485,6 +517,8 @@ public sealed partial class RulesPage : Page
         condition.Enabled = conditionToggle.IsOn;
         condition.MinMonitorCount = minMonitorCount;
         condition.MaxMonitorCount = maxMonitorCount;
+        condition.RequireDuplicateDisplay = duplicateDisplayCheckBox.IsChecked == true;
+        condition.RequireTargetMonitorDuplicated = targetMonitorDuplicatedCheckBox.IsChecked == true;
         condition.UseTimeRange = timeCheckBox.IsChecked == true;
         condition.StartMinuteOfDay = GetMinuteOfDay(startTimePicker.Time);
         condition.EndMinuteOfDay = GetMinuteOfDay(endTimePicker.Time);
@@ -495,6 +529,8 @@ public sealed partial class RulesPage : Page
         ToggleSwitch conditionToggle,
         NumberBox minMonitorNumberBox,
         NumberBox maxMonitorNumberBox,
+        CheckBox duplicateDisplayCheckBox,
+        CheckBox targetMonitorDuplicatedCheckBox,
         CheckBox timeCheckBox,
         TimePicker startTimePicker,
         TimePicker endTimePicker)
@@ -502,6 +538,8 @@ public sealed partial class RulesPage : Page
         conditionToggle.IsOn = condition.Enabled;
         minMonitorNumberBox.Value = Math.Clamp(condition.MinMonitorCount, 0, MaxConditionMonitorCount);
         maxMonitorNumberBox.Value = Math.Clamp(condition.MaxMonitorCount, 0, MaxConditionMonitorCount);
+        duplicateDisplayCheckBox.IsChecked = condition.RequireDuplicateDisplay;
+        targetMonitorDuplicatedCheckBox.IsChecked = condition.RequireTargetMonitorDuplicated;
         timeCheckBox.IsChecked = condition.UseTimeRange;
         startTimePicker.Time = GetTimeSpan(condition.StartMinuteOfDay);
         endTimePicker.Time = GetTimeSpan(condition.EndMinuteOfDay);
@@ -511,6 +549,8 @@ public sealed partial class RulesPage : Page
         ToggleSwitch conditionToggle,
         NumberBox minMonitorNumberBox,
         NumberBox maxMonitorNumberBox,
+        CheckBox duplicateDisplayCheckBox,
+        CheckBox targetMonitorDuplicatedCheckBox,
         CheckBox timeCheckBox,
         TimePicker startTimePicker,
         TimePicker endTimePicker)
@@ -518,6 +558,8 @@ public sealed partial class RulesPage : Page
         conditionToggle.IsOn = false;
         minMonitorNumberBox.Value = 0;
         maxMonitorNumberBox.Value = 0;
+        duplicateDisplayCheckBox.IsChecked = false;
+        targetMonitorDuplicatedCheckBox.IsChecked = false;
         timeCheckBox.IsChecked = false;
         startTimePicker.Time = TimeSpan.Zero;
         endTimePicker.Time = TimeSpan.Zero;

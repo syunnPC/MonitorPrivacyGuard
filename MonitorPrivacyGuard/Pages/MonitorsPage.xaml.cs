@@ -256,6 +256,18 @@ public sealed partial class MonitorsPage : Page
                 label.Children.Add(primaryText);
             }
 
+            if (screen.IsDuplicateSource)
+            {
+                TextBlock duplicateSourceText = new()
+                {
+                    Text = LocalizedResources.GetString("Monitors.DuplicateSourceMarker"),
+                    FontSize = 10,
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 255, 255, 255)),
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                label.Children.Add(duplicateSourceText);
+            }
+
             label.Children.Add(nameText);
             label.Children.Add(resText);
             labelHost.Children.Add(label);

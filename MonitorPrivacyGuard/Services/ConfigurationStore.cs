@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
@@ -11,10 +12,14 @@ public sealed class ConfigurationStore
 {
     private static readonly Mutex s_settingsFileMutex = new(false, @"Local\MonitorPrivacyGuard.ConfigurationStore");
     private static readonly TimeSpan s_lockTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_loadFailureLogInterval = TimeSpan.FromMinutes(1);
 
     private readonly GuardLogService _log;
+    private readonly object _loadFailureLogSyncRoot = new();
     private readonly string _settingsPath;
     private readonly string _settingsDirectory;
+    private DateTimeOffset? _lastBackedUpBrokenSettingsWriteTimeUtc;
+    private DateTimeOffset _nextLoadFailureLogAt = DateTimeOffset.MinValue;
 
     public ConfigurationStore(GuardLogService log)
     {
@@ -30,14 +35,29 @@ public sealed class ConfigurationStore
 
     public GuardConfiguration Load()
     {
+        return TryLoad(out GuardConfiguration configuration)
+            ? configuration
+            : new GuardConfiguration();
+    }
+
+    public bool TryLoad(out GuardConfiguration configuration)
+    {
+        configuration = new GuardConfiguration();
         try
         {
-            return RunWithSettingsLock(LoadCore);
+            configuration = RunWithSettingsLock(LoadCore);
+            return true;
+        }
+        catch (JsonException exception)
+        {
+            BackupBrokenSettingsFile();
+            LogLoadFailure("設定ファイルの読み込みに失敗しました", exception);
+            return false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _log.Error("Config", "設定ファイルのロック取得または読み込みに失敗したため初期設定で起動します", exception);
-            return new GuardConfiguration();
+            LogLoadFailure("設定ファイルのロック取得または読み込みに失敗しました", exception);
+            return false;
         }
     }
 
@@ -54,6 +74,20 @@ public sealed class ConfigurationStore
         }
     }
 
+    public DateTimeOffset? GetSettingsLastWriteTimeUtc()
+    {
+        try
+        {
+            return File.Exists(_settingsPath)
+                ? File.GetLastWriteTimeUtc(_settingsPath)
+                : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     private GuardConfiguration LoadCore()
     {
         if (!File.Exists(_settingsPath))
@@ -61,22 +95,8 @@ public sealed class ConfigurationStore
             return new GuardConfiguration();
         }
 
-        try
-        {
-            string json = File.ReadAllText(_settingsPath);
-            return NormalizeConfiguration(JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration());
-        }
-        catch (JsonException exception)
-        {
-            BackupBrokenSettingsFile();
-            _log.Error("Config", "設定ファイルの読み込みに失敗したため初期設定で起動します", exception);
-            return new GuardConfiguration();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            _log.Error("Config", "設定ファイルにアクセスできないため初期設定で起動します", exception);
-            return new GuardConfiguration();
-        }
+        string json = File.ReadAllText(_settingsPath);
+        return NormalizeConfiguration(JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration());
     }
 
     private void SaveCore(GuardConfiguration configuration)
@@ -108,15 +128,39 @@ public sealed class ConfigurationStore
 
     private void BackupBrokenSettingsFile()
     {
+        DateTimeOffset? settingsWriteTimeUtc = GetSettingsLastWriteTimeUtc();
+        if (settingsWriteTimeUtc.HasValue &&
+            settingsWriteTimeUtc == _lastBackedUpBrokenSettingsWriteTimeUtc)
+        {
+            return;
+        }
+
         string backupPath = _settingsPath + ".broken-" + DateTimeOffset.Now.ToString("yyyyMMddHHmmss");
         try
         {
             File.Copy(_settingsPath, backupPath, overwrite: true);
+            _lastBackedUpBrokenSettingsWriteTimeUtc = settingsWriteTimeUtc;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             _log.Warning("Config", $"壊れた設定ファイルのバックアップに失敗しました: {exception.Message}");
         }
+    }
+
+    private void LogLoadFailure(string message, Exception exception)
+    {
+        DateTimeOffset now = DateTimeOffset.Now;
+        lock (_loadFailureLogSyncRoot)
+        {
+            if (now < _nextLoadFailureLogAt)
+            {
+                return;
+            }
+
+            _nextLoadFailureLogAt = now.Add(s_loadFailureLogInterval);
+        }
+
+        _log.Error("Config", message, exception);
     }
 
     private static GuardConfiguration NormalizeConfiguration(GuardConfiguration configuration)
@@ -129,10 +173,30 @@ public sealed class ConfigurationStore
             rule.EffectParameters ??= new EffectParameters();
             rule.ActivationCondition ??= new RuleCondition();
             rule.DeactivationCondition ??= new RuleCondition();
+            rule.ExecutablePath = rule.ExecutablePath.Trim();
         }
 
+        RemoveDuplicateRules(configuration.Rules);
         configuration.MonitorNames.RemoveAll(mapping => string.IsNullOrWhiteSpace(mapping.MonitorId));
         return configuration;
+    }
+
+    private static void RemoveDuplicateRules(List<AppRule> rules)
+    {
+        HashSet<string> seenExecutablePaths = new(StringComparer.OrdinalIgnoreCase);
+        for (int index = rules.Count - 1; index >= 0; index--)
+        {
+            string normalizedPath = ExecutablePathComparer.NormalizeForComparison(rules[index].ExecutablePath);
+            if (string.IsNullOrWhiteSpace(normalizedPath))
+            {
+                continue;
+            }
+
+            if (!seenExecutablePaths.Add(normalizedPath))
+            {
+                rules.RemoveAt(index);
+            }
+        }
     }
 
     private T RunWithSettingsLock<T>(Func<T> action)

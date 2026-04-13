@@ -390,6 +390,20 @@
                                                 FontWeight="SemiBold"
                                                 Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                         </Border>
+                                        <Border
+                                            Height="22"
+                                            Padding="6,2"
+                                            VerticalAlignment="Center"
+                                            Background="{ThemeResource SystemFillColorCautionBrush}"
+                                            CornerRadius="4"
+                                            Visibility="{x:Bind IsDuplicateSource, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock
+                                                x:Uid="RulesPage_DuplicateSourceMonitorBadgeText"
+                                                VerticalAlignment="Center"
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                                        </Border>
                                     </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
@@ -440,6 +454,12 @@
                                         SpinButtonPlacementMode="Inline" />
                                 </Grid>
                                 <CheckBox
+                                    x:Name="ActivationDuplicateDisplayCheckBox"
+                                    x:Uid="RulesPage_DuplicateDisplayConditionCheckBox" />
+                                <CheckBox
+                                    x:Name="ActivationTargetMonitorDuplicatedCheckBox"
+                                    x:Uid="RulesPage_TargetMonitorDuplicatedConditionCheckBox" />
+                                <CheckBox
                                     x:Name="ActivationTimeCheckBox"
                                     x:Uid="RulesPage_TimeRangeCheckBox" />
                                 <Grid ColumnSpacing="8">
@@ -487,6 +507,12 @@
                                         SmallChange="1"
                                         SpinButtonPlacementMode="Inline" />
                                 </Grid>
+                                <CheckBox
+                                    x:Name="DeactivationDuplicateDisplayCheckBox"
+                                    x:Uid="RulesPage_DuplicateDisplayConditionCheckBox" />
+                                <CheckBox
+                                    x:Name="DeactivationTargetMonitorDuplicatedCheckBox"
+                                    x:Uid="RulesPage_TargetMonitorDuplicatedConditionCheckBox" />
                                 <CheckBox
                                     x:Name="DeactivationTimeCheckBox"
                                     x:Uid="RulesPage_TimeRangeCheckBox" />

@@ -16,9 +16,11 @@ public sealed class NativeProtectionEngine : IDisposable
     private const int TrackingIntervalMaxMs = 2000;
 
     private readonly GuardLogService _log;
+    private readonly object _configurationSyncRoot = new();
     private readonly Timer _snapshotTimer;
     private readonly NativeLogCallback _logCallback;
     private readonly NativeIntegrityFilter _integrityFilter;
+    private string? _appliedConfigurationSignature;
     private bool _isDisposed;
 
     public NativeProtectionEngine(GuardLogService log, NativeIntegrityFilter integrityFilter = NativeIntegrityFilter.All)
@@ -53,45 +55,60 @@ public sealed class NativeProtectionEngine : IDisposable
     public void UpdateConfiguration(GuardConfiguration configuration)
     {
         ThrowIfDisposed();
-        CheckResult(NativeMethods.MpgSetProtectionEnabled(configuration.ProtectionEnabled ? 1 : 0), "保護状態の更新に失敗しました");
-        int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, TrackingIntervalMinMs, TrackingIntervalMaxMs);
-        CheckResult(NativeMethods.MpgSetEvaluationInterval(trackingIntervalMs), "追従更新間隔の更新に失敗しました");
-        CheckResult(NativeMethods.MpgSetIntegrityFilter((int)_integrityFilter), "整合性フィルターの更新に失敗しました");
-        CheckResult(NativeMethods.MpgClearRules(), "Core ルールのクリアに失敗しました");
-
-        foreach (AppRule rule in configuration.Rules)
+        string configurationSignature = CreateConfigurationSignature(configuration);
+        lock (_configurationSyncRoot)
         {
-            string targetMonitors = string.Join(
-                '|',
-                rule.TargetMonitors
-                    .Where(monitorId => !string.IsNullOrWhiteSpace(monitorId))
-                    .Select(monitorId => monitorId.Trim())
-                    .Distinct(StringComparer.OrdinalIgnoreCase));
-            CheckResult(
-                NativeMethods.MpgAddRule(
-                    rule.RuleId,
-                    rule.DisplayName,
-                    rule.ExecutablePath,
-                    (int)rule.ListMode,
-                    targetMonitors,
-                    (int)rule.EffectType,
-                    rule.EffectParameters.SolidColor,
-                    rule.EffectParameters.Opacity,
-                    rule.EffectParameters.BlurRadius,
-                    rule.Enabled ? 1 : 0,
-                    rule.ActivationCondition.Enabled ? 1 : 0,
-                    rule.ActivationCondition.MinMonitorCount,
-                    rule.ActivationCondition.MaxMonitorCount,
-                    rule.ActivationCondition.UseTimeRange ? 1 : 0,
-                    rule.ActivationCondition.StartMinuteOfDay,
-                    rule.ActivationCondition.EndMinuteOfDay,
-                    rule.DeactivationCondition.Enabled ? 1 : 0,
-                    rule.DeactivationCondition.MinMonitorCount,
-                    rule.DeactivationCondition.MaxMonitorCount,
-                    rule.DeactivationCondition.UseTimeRange ? 1 : 0,
-                    rule.DeactivationCondition.StartMinuteOfDay,
-                    rule.DeactivationCondition.EndMinuteOfDay),
-                $"Core ルールの追加に失敗しました: {rule.DisplayName}");
+            if (string.Equals(_appliedConfigurationSignature, configurationSignature, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            CheckResult(NativeMethods.MpgSetProtectionEnabled(configuration.ProtectionEnabled ? 1 : 0), "保護状態の更新に失敗しました");
+            int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, TrackingIntervalMinMs, TrackingIntervalMaxMs);
+            CheckResult(NativeMethods.MpgSetEvaluationInterval(trackingIntervalMs), "追従更新間隔の更新に失敗しました");
+            CheckResult(NativeMethods.MpgSetIntegrityFilter((int)_integrityFilter), "整合性フィルターの更新に失敗しました");
+            CheckResult(NativeMethods.MpgClearRules(), "Core ルールのクリアに失敗しました");
+
+            foreach (AppRule rule in configuration.Rules)
+            {
+                string targetMonitors = string.Join(
+                    '|',
+                    rule.TargetMonitors
+                        .Where(monitorId => !string.IsNullOrWhiteSpace(monitorId))
+                        .Select(monitorId => monitorId.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase));
+                CheckResult(
+                    NativeMethods.MpgAddRule(
+                        rule.RuleId,
+                        rule.DisplayName,
+                        rule.ExecutablePath,
+                        (int)rule.ListMode,
+                        targetMonitors,
+                        (int)rule.EffectType,
+                        rule.EffectParameters.SolidColor,
+                        rule.EffectParameters.Opacity,
+                        rule.EffectParameters.BlurRadius,
+                        rule.Enabled ? 1 : 0,
+                        rule.ActivationCondition.Enabled ? 1 : 0,
+                        rule.ActivationCondition.MinMonitorCount,
+                        rule.ActivationCondition.MaxMonitorCount,
+                        rule.ActivationCondition.RequireDuplicateDisplay ? 1 : 0,
+                        rule.ActivationCondition.RequireTargetMonitorDuplicated ? 1 : 0,
+                        rule.ActivationCondition.UseTimeRange ? 1 : 0,
+                        rule.ActivationCondition.StartMinuteOfDay,
+                        rule.ActivationCondition.EndMinuteOfDay,
+                        rule.DeactivationCondition.Enabled ? 1 : 0,
+                        rule.DeactivationCondition.MinMonitorCount,
+                        rule.DeactivationCondition.MaxMonitorCount,
+                        rule.DeactivationCondition.RequireDuplicateDisplay ? 1 : 0,
+                        rule.DeactivationCondition.RequireTargetMonitorDuplicated ? 1 : 0,
+                        rule.DeactivationCondition.UseTimeRange ? 1 : 0,
+                        rule.DeactivationCondition.StartMinuteOfDay,
+                        rule.DeactivationCondition.EndMinuteOfDay),
+                    $"Core ルールの追加に失敗しました: {rule.DisplayName}");
+            }
+
+            _appliedConfigurationSignature = configurationSignature;
         }
 
         RequestEvaluation();
@@ -141,10 +158,12 @@ public sealed class NativeProtectionEngine : IDisposable
                 monitor.DeviceInterfaceName ?? string.Empty,
                 monitor.DeviceInstanceId ?? string.Empty,
                 monitor.EdidSerial ?? string.Empty,
+                monitor.DuplicateTargetIdentifiers,
                 monitor.Bounds,
                 monitor.WorkArea,
                 monitor.IsPrimary,
                 monitor.IsConnected,
+                monitor.IsDuplicateSource,
                 monitor.TopologyGeneration))
             .ToList() ?? [];
 
@@ -332,6 +351,12 @@ public sealed class NativeProtectionEngine : IDisposable
         }
     }
 
+    private string CreateConfigurationSignature(GuardConfiguration configuration)
+    {
+        string json = JsonSerializer.Serialize(configuration, ConfigJsonContext.Default.GuardConfiguration);
+        return $"{(int)_integrityFilter}:{json}";
+    }
+
     private void ThrowIfDisposed()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
@@ -385,12 +410,16 @@ public sealed class NativeProtectionEngine : IDisposable
             int activationConditionEnabled,
             int activationMinMonitorCount,
             int activationMaxMonitorCount,
+            int activationRequireDuplicateDisplay,
+            int activationRequireTargetMonitorDuplicated,
             int activationUseTimeRange,
             int activationStartMinuteOfDay,
             int activationEndMinuteOfDay,
             int deactivationConditionEnabled,
             int deactivationMinMonitorCount,
             int deactivationMaxMonitorCount,
+            int deactivationRequireDuplicateDisplay,
+            int deactivationRequireTargetMonitorDuplicated,
             int deactivationUseTimeRange,
             int deactivationStartMinuteOfDay,
             int deactivationEndMinuteOfDay);

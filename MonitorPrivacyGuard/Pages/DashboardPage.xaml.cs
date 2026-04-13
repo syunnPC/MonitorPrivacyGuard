@@ -72,7 +72,7 @@ public sealed partial class DashboardPage : Page
         }
 
         ServiceLocator.Configuration.ProtectionEnabled = ProtectionToggle.IsOn;
-        ServiceLocator.ApplyConfiguration();
+        ServiceLocator.SaveAndApplyConfiguration();
         UpdateProtectionStatusText();
     }
 

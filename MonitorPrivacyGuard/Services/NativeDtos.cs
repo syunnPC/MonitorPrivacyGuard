@@ -34,6 +34,8 @@ internal sealed class NativeMonitorDto
 
     public string? EdidSerial { get; set; }
 
+    public List<string> DuplicateTargetIdentifiers { get; set; } = [];
+
     public NativeRect Bounds { get; set; }
 
     public NativeRect WorkArea { get; set; }
@@ -41,6 +43,8 @@ internal sealed class NativeMonitorDto
     public bool IsPrimary { get; set; }
 
     public bool IsConnected { get; set; } = true;
+
+    public bool IsDuplicateSource { get; set; }
 
     public int TopologyGeneration { get; set; }
 }

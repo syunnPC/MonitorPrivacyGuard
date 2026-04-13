@@ -359,15 +359,17 @@ public sealed class NotificationAreaService : IDisposable
 
     private NotifyIconData CreateIconData()
     {
+        int size = Marshal.SizeOf<NotifyIconData>();
+        string tip = CreateStatusTip();
         return new NotifyIconData
         {
-            Size = Marshal.SizeOf<NotifyIconData>(),
+            Size = size,
             WindowHandle = _hwnd,
             Id = TrayIconId,
             Flags = NifMessage | NifIcon | NifTip | NifShowTip,
             CallbackMessage = WmUserTray,
             Icon = _icon,
-            Tip = CreateStatusTip(),
+            Tip = tip,
             Info = string.Empty,
             InfoTitle = string.Empty
         };

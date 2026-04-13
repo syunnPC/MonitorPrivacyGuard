@@ -141,10 +141,15 @@ public sealed class ElevatedOverlayHelperLauncher(GuardLogService log) : IDispos
                 {
                     shutdownEvent.Set();
                     _log.Info("ElevatedHelper", "高整合性プロセス用ヘルパーへ終了要求を送信しました");
-                    if (!process.WaitForExit((int)s_helperShutdownTimeout.TotalMilliseconds))
-                    {
-                        _log.Warning("ElevatedHelper", "高整合性プロセス用ヘルパーの終了確認がタイムアウトしました");
-                    }
+                }
+                else
+                {
+                    _log.Warning("ElevatedHelper", "高整合性プロセス用ヘルパーの終了要求イベントがないため、終了待機のみ実行します");
+                }
+
+                if (!process.WaitForExit((int)s_helperShutdownTimeout.TotalMilliseconds))
+                {
+                    TerminateTimedOutHelper(process);
                 }
             }
         }
@@ -156,6 +161,26 @@ public sealed class ElevatedOverlayHelperLauncher(GuardLogService log) : IDispos
         {
             shutdownEvent?.Dispose();
             process.Dispose();
+        }
+    }
+
+    private void TerminateTimedOutHelper(Process process)
+    {
+        try
+        {
+            _log.Warning("ElevatedHelper", "高整合性プロセス用ヘルパーの終了確認がタイムアウトしたため、強制終了します");
+            process.Kill(entireProcessTree: true);
+            if (!process.WaitForExit((int)s_helperShutdownTimeout.TotalMilliseconds))
+            {
+                _log.Warning("ElevatedHelper", "高整合性プロセス用ヘルパーの強制終了後の終了確認がタイムアウトしました");
+                return;
+            }
+
+            _log.Info("ElevatedHelper", "高整合性プロセス用ヘルパーを強制終了しました");
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException or Win32Exception)
+        {
+            _log.Warning("ElevatedHelper", $"高整合性プロセス用ヘルパーの強制終了に失敗しました: {exception.Message}");
         }
     }
 

@@ -17,7 +17,7 @@ public sealed partial class LogPage : Page
 
     private GuardLogLevel? _levelFilter;
     private string? _moduleFilter;
-    private readonly bool _isInitialized;
+    private bool _isInitialized;
 
     public LogPage()
     {
@@ -29,6 +29,7 @@ public sealed partial class LogPage : Page
     {
         base.OnNavigatedTo(e);
         ServiceLocator.Log.EntryWritten += LogEntryWritten;
+        LoadInitialEntries();
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
@@ -48,11 +49,7 @@ public sealed partial class LogPage : Page
             }
 
             // モジュールフィルタ一覧の更新
-            if (!_knownModules.Contains(entry.Module))
-            {
-                _knownModules.Add(entry.Module);
-                ModuleFilterComboBox.Items.Add(new ComboBoxItem { Content = entry.Module });
-            }
+            AddKnownModule(entry.Module);
 
             // フィルタチェック
             if (MatchesFilter(entry))
@@ -70,7 +67,7 @@ public sealed partial class LogPage : Page
     {
         _ = sender;
         _ = e;
-        if (!_isInitialized)
+        if (!_isInitialized || LogListView is null)
         {
             return;
         }
@@ -92,7 +89,7 @@ public sealed partial class LogPage : Page
     {
         _ = sender;
         _ = e;
-        if (!_isInitialized)
+        if (!_isInitialized || LogListView is null)
         {
             return;
         }
@@ -117,13 +114,20 @@ public sealed partial class LogPage : Page
     {
         _ = sender;
         _ = e;
+        ServiceLocator.Log.Clear();
         _allEntries.Clear();
         LogListView.Items.Clear();
+        ResetModuleFilter();
     }
 
     private void LogLayoutGridSizeChanged(object sender, SizeChangedEventArgs e)
     {
         _ = sender;
+        if (LogFilterPanel is null)
+        {
+            return;
+        }
+
         LogFilterPanel.Orientation = e.NewSize.Width < VerticalLogFilterMaxWidth
             ? Orientation.Vertical
             : Orientation.Horizontal;
@@ -146,7 +150,7 @@ public sealed partial class LogPage : Page
 
     private void ApplyFilter()
     {
-        if (!_isInitialized)
+        if (!_isInitialized || LogListView is null)
         {
             return;
         }
@@ -156,6 +160,52 @@ public sealed partial class LogPage : Page
         {
             LogListView.Items.Add(entry);
         }
+    }
+
+    private void LoadInitialEntries()
+    {
+        _allEntries.Clear();
+        ResetModuleFilter();
+        if (LogListView is null)
+        {
+            return;
+        }
+
+        foreach (GuardLogEntry entry in ServiceLocator.Log.GetRecentEntries())
+        {
+            _allEntries.Add(entry);
+            AddKnownModule(entry.Module);
+        }
+
+        ApplyFilter();
+    }
+
+    private void AddKnownModule(string module)
+    {
+        if (string.IsNullOrWhiteSpace(module) || !_knownModules.Add(module))
+        {
+            return;
+        }
+
+        ModuleFilterComboBox.Items.Add(new ComboBoxItem { Content = module });
+    }
+
+    private void ResetModuleFilter()
+    {
+        _knownModules.Clear();
+        if (ModuleFilterComboBox is null)
+        {
+            _moduleFilter = null;
+            return;
+        }
+
+        while (ModuleFilterComboBox.Items.Count > 1)
+        {
+            ModuleFilterComboBox.Items.RemoveAt(ModuleFilterComboBox.Items.Count - 1);
+        }
+
+        ModuleFilterComboBox.SelectedIndex = 0;
+        _moduleFilter = null;
     }
 }
 

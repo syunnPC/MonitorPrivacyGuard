@@ -29,7 +29,9 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
     private readonly string _shutdownEventName;
     private EventWaitHandle? _shutdownEvent;
     private RegisteredWaitHandle? _shutdownWaitHandle;
+    private DateTimeOffset? _configurationLastWriteTimeUtc;
     private int _isExitRequested;
+    private int _isReloadingConfiguration;
     private bool _isDisposed;
 
     public ElevatedOverlayHelperHost(int parentProcessId, string shutdownEventName)
@@ -96,7 +98,10 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
 
     public void Start()
     {
-        GuardConfiguration configuration = _configurationStore.Load();
+        bool loadedConfiguration = _configurationStore.TryLoad(out GuardConfiguration configuration);
+        _configurationLastWriteTimeUtc = loadedConfiguration
+            ? _configurationStore.GetSettingsLastWriteTimeUtc()
+            : null;
         _engine.SnapshotUpdated += EngineSnapshotUpdated;
         _engine.Start(configuration);
         StartShutdownEventWatcher();
@@ -132,19 +137,34 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
 
     private void ReloadConfiguration()
     {
-        if (_isDisposed)
+        if (_isDisposed || Interlocked.Exchange(ref _isReloadingConfiguration, 1) != 0)
         {
             return;
         }
 
         try
         {
-            GuardConfiguration configuration = _configurationStore.Load();
+            DateTimeOffset? currentLastWriteTimeUtc = _configurationStore.GetSettingsLastWriteTimeUtc();
+            if (Nullable.Equals(_configurationLastWriteTimeUtc, currentLastWriteTimeUtc))
+            {
+                return;
+            }
+
+            if (!_configurationStore.TryLoad(out GuardConfiguration configuration))
+            {
+                return;
+            }
+
+            _configurationLastWriteTimeUtc = currentLastWriteTimeUtc;
             _engine.UpdateConfiguration(configuration);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or ObjectDisposedException)
         {
             _log.Error("ElevatedHelper", "高整合性プロセス用ヘルパーの設定更新に失敗しました", exception);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _isReloadingConfiguration, 0);
         }
     }
 

@@ -85,6 +85,10 @@ public sealed class RuleCondition
 
     public int MaxMonitorCount { get; set; }
 
+    public bool RequireDuplicateDisplay { get; set; }
+
+    public bool RequireTargetMonitorDuplicated { get; set; }
+
     public bool UseTimeRange { get; set; }
 
     public int StartMinuteOfDay { get; set; }
@@ -110,10 +114,12 @@ public sealed record MonitorDescriptor(
     string DeviceInterfaceName,
     string DeviceInstanceId,
     string EdidSerial,
+    IReadOnlyList<string> DuplicateTargetIdentifiers,
     NativeRect Bounds,
     NativeRect WorkArea,
     bool IsPrimary,
     bool IsConnected,
+    bool IsDuplicateSource,
     int TopologyGeneration)
 {
     public string DisplayText
@@ -172,7 +178,8 @@ public sealed record MonitorDescriptor(
                 RawDeviceName,
                 DeviceInterfaceName,
                 DeviceInstanceId,
-                EdidSerial
+                EdidSerial,
+                .. DuplicateTargetIdentifiers
             ];
 
             return candidates

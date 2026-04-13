@@ -130,19 +130,33 @@
                                     TextWrapping="WrapWholeWords" />
                             </StackPanel>
 
-                            <Border
+                            <StackPanel
                                 Grid.Column="2"
-                                Height="24"
-                                Padding="8,0"
                                 VerticalAlignment="Center"
-                                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                                CornerRadius="4"
-                                Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock
-                                    x:Uid="MonitorsPage_PrimaryBadgeText"
-                                    VerticalAlignment="Center"
-                                    FontSize="12" />
-                            </Border>
+                                Spacing="6">
+                                <Border
+                                    Height="24"
+                                    Padding="8,0"
+                                    Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                                    CornerRadius="4"
+                                    Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock
+                                        x:Uid="MonitorsPage_PrimaryBadgeText"
+                                        VerticalAlignment="Center"
+                                        FontSize="12" />
+                                </Border>
+                                <Border
+                                    Height="24"
+                                    Padding="8,0"
+                                    Background="{ThemeResource SystemFillColorCautionBrush}"
+                                    CornerRadius="4"
+                                    Visibility="{x:Bind IsDuplicateSource, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock
+                                        x:Uid="MonitorsPage_DuplicateSourceBadgeText"
+                                        VerticalAlignment="Center"
+                                        FontSize="12" />
+                                </Border>
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </DataTemplate>

@@ -4,7 +4,6 @@
 #include <dwmapi.h>
 #include <setupapi.h>
 #include <objbase.h>
-#include <tlhelp32.h>
 
 #include <algorithm>
 #include <atomic>
@@ -313,6 +312,8 @@ struct RuleCondition
     bool IsEnabled{};
     int MinMonitorCount{};
     int MaxMonitorCount{};
+    bool RequireDuplicateDisplay{};
+    bool RequireTargetMonitorDuplicated{};
     bool UseTimeRange{};
     int StartMinuteOfDay{};
     int EndMinuteOfDay{};
@@ -341,10 +342,12 @@ struct MonitorDescriptor
     std::wstring DeviceInterfaceName{};
     std::wstring DeviceInstanceId{};
     std::wstring EdidSerial{};
+    std::vector<std::wstring> DuplicateTargetIdentifiers{};
     NativeRect Bounds{};
     NativeRect WorkArea{};
     bool IsPrimary{};
     bool IsConnected{};
+    bool IsDuplicateSource{};
     int TopologyGeneration{};
 };
 
@@ -355,6 +358,13 @@ struct MonitorIdentity
     std::wstring EdidSerial{};
     std::wstring FriendlyName{};
     bool IsPresent{};
+};
+
+struct ActiveDisplaySource
+{
+    MonitorIdentity PreferredIdentity{};
+    std::vector<MonitorIdentity> TargetIdentities{};
+    int TargetCount{};
 };
 
 struct RunningWindowInfo
@@ -504,6 +514,21 @@ struct EngineSnapshot
 void AppendJsonString(std::wstringstream& stream, std::wstring_view value)
 {
     stream << L'"' << JsonEscape(value) << L'"';
+}
+
+void AppendJsonStringArray(std::wstringstream& stream, const std::vector<std::wstring>& values)
+{
+    stream << L'[';
+    for (size_t index = 0; index < values.size(); ++index)
+    {
+        if (index > 0)
+        {
+            stream << L',';
+        }
+
+        AppendJsonString(stream, values[index]);
+    }
+    stream << L']';
 }
 
 void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
@@ -915,16 +940,18 @@ void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdent
     return identities;
 }
 
-[[nodiscard]] std::unordered_map<std::wstring, MonitorIdentity> EnumerateActiveDisplayTargets()
+void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdentity& source);
+
+[[nodiscard]] std::unordered_map<std::wstring, ActiveDisplaySource> EnumerateActiveDisplaySources()
 {
-    std::unordered_map<std::wstring, MonitorIdentity> targetsByGdiDeviceName;
+    std::unordered_map<std::wstring, ActiveDisplaySource> sourcesByGdiDeviceName;
 
     UINT32 pathCount = 0;
     UINT32 modeCount = 0;
     LONG result = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount);
     if (result != ERROR_SUCCESS)
     {
-        return targetsByGdiDeviceName;
+        return sourcesByGdiDeviceName;
     }
 
     for (int attempt = 0; attempt < 3; ++attempt)
@@ -936,7 +963,7 @@ void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdent
         {
             if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) != ERROR_SUCCESS)
             {
-                return targetsByGdiDeviceName;
+                return sourcesByGdiDeviceName;
             }
 
             continue;
@@ -944,7 +971,7 @@ void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdent
 
         if (result != ERROR_SUCCESS)
         {
-            return targetsByGdiDeviceName;
+            return sourcesByGdiDeviceName;
         }
 
         paths.resize(pathCount);
@@ -973,13 +1000,16 @@ void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdent
             }
             identity.IsPresent = true;
 
-            targetsByGdiDeviceName[NormalizeIdentifier(sourceName.viewGdiDeviceName)] = std::move(identity);
+            ActiveDisplaySource& source = sourcesByGdiDeviceName[NormalizeIdentifier(sourceName.viewGdiDeviceName)];
+            source.TargetCount++;
+            source.TargetIdentities.push_back(identity);
+            FillMissingMonitorIdentity(source.PreferredIdentity, identity);
         }
 
-        return targetsByGdiDeviceName;
+        return sourcesByGdiDeviceName;
     }
 
-    return targetsByGdiDeviceName;
+    return sourcesByGdiDeviceName;
 }
 
 void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdentity& source)
@@ -1082,6 +1112,15 @@ void AddMonitorIdentifier(std::set<std::wstring>& identifiers, std::wstring_view
     }
 }
 
+void AddMonitorIdentifier(std::vector<std::wstring>& identifiers, std::wstring_view value)
+{
+    const std::wstring normalized = NormalizeIdentifier(value);
+    if (!normalized.empty() && std::ranges::find(identifiers, normalized) == identifiers.end())
+    {
+        identifiers.push_back(normalized);
+    }
+}
+
 [[nodiscard]] std::set<std::wstring> GetMonitorIdentifiers(const MonitorDescriptor& screen)
 {
     std::set<std::wstring> identifiers;
@@ -1091,6 +1130,10 @@ void AddMonitorIdentifier(std::set<std::wstring>& identifiers, std::wstring_view
     AddMonitorIdentifier(identifiers, screen.DeviceInterfaceName);
     AddMonitorIdentifier(identifiers, screen.DeviceInstanceId);
     AddMonitorIdentifier(identifiers, screen.EdidSerial);
+    for (const std::wstring& duplicateTargetIdentifier : screen.DuplicateTargetIdentifiers)
+    {
+        AddMonitorIdentifier(identifiers, duplicateTargetIdentifier);
+    }
     return identifiers;
 }
 
@@ -1146,32 +1189,6 @@ void AddMonitorIdentifier(std::set<std::wstring>& identifiers, std::wstring_view
 
     path.resize(size);
     return path;
-}
-
-[[nodiscard]] std::wstring GetProcessImageName(DWORD processId)
-{
-    UniqueHandle snapshot{ CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-    if (!snapshot.IsValid())
-    {
-        return {};
-    }
-
-    PROCESSENTRY32W entry{};
-    entry.dwSize = sizeof(entry);
-    if (!Process32FirstW(snapshot.Get(), &entry))
-    {
-        return {};
-    }
-
-    do
-    {
-        if (entry.th32ProcessID == processId)
-        {
-            return entry.szExeFile;
-        }
-    } while (Process32NextW(snapshot.Get(), &entry));
-
-    return {};
 }
 
 [[nodiscard]] std::optional<DWORD> GetProcessIntegrityRid(DWORD processId)
@@ -1295,11 +1312,6 @@ BOOL CALLBACK ChildProcessEnumCallback(HWND hwnd, LPARAM lParam)
     std::wstring executablePath = GetProcessImagePath(processId);
     if (executablePath.empty())
     {
-        executablePath = GetProcessImageName(processId);
-    }
-
-    if (executablePath.empty())
-    {
         return TRUE;
     }
 
@@ -1322,11 +1334,6 @@ BOOL CALLBACK ChildProcessEnumCallback(HWND hwnd, LPARAM lParam)
 [[nodiscard]] std::wstring ResolveWindowExecutablePath(HWND hwnd, DWORD processId)
 {
     std::wstring executablePath = GetProcessImagePath(processId);
-    if (executablePath.empty())
-    {
-        executablePath = GetProcessImageName(processId);
-    }
-
     if (IsApplicationFrameHostPath(executablePath))
     {
         std::wstring hostedPath = GetHostedChildProcessImagePath(hwnd, processId);
@@ -2643,6 +2650,7 @@ public:
 
         m_isEvaluateMessageQueued.store(false);
         m_hasPendingEvaluation.store(false);
+        m_isEvaluating.store(false);
         m_overlays.clear();
         m_isStarted = false;
         return 0;
@@ -2760,12 +2768,15 @@ public:
             AppendJsonString(stream, screen.DeviceInstanceId);
             stream << L",\"EdidSerial\":";
             AppendJsonString(stream, screen.EdidSerial);
+            stream << L",\"DuplicateTargetIdentifiers\":";
+            AppendJsonStringArray(stream, screen.DuplicateTargetIdentifiers);
             stream << L",\"Bounds\":";
             AppendRectJson(stream, screen.Bounds);
             stream << L",\"WorkArea\":";
             AppendRectJson(stream, screen.WorkArea);
             stream << L",\"IsPrimary\":" << (screen.IsPrimary ? L"true" : L"false")
                 << L",\"IsConnected\":" << (screen.IsConnected ? L"true" : L"false")
+                << L",\"IsDuplicateSource\":" << (screen.IsDuplicateSource ? L"true" : L"false")
                 << L",\"TopologyGeneration\":" << screen.TopologyGeneration << L'}';
         }
         stream << L']';
@@ -2816,7 +2827,18 @@ public:
         {
             std::scoped_lock lock{ m_mutex };
             m_isEvaluateMessageQueued.store(false);
-            EvaluateCore();
+            m_isEvaluating.store(true);
+            try
+            {
+                EvaluateCore();
+            }
+            catch (...)
+            {
+                m_isEvaluating.store(false);
+                throw;
+            }
+
+            m_isEvaluating.store(false);
         }
 
         if (m_hasPendingEvaluation.exchange(false))
@@ -2842,7 +2864,10 @@ public:
         }
         else
         {
-            m_hasPendingEvaluation.store(true);
+            if (m_isEvaluating.load())
+            {
+                m_hasPendingEvaluation.store(true);
+            }
         }
     }
 
@@ -2935,10 +2960,12 @@ private:
                 {},
                 {},
                 {},
+                {},
                 NativeRect{ monitorInfo.rcMonitor.left, monitorInfo.rcMonitor.top, monitorInfo.rcMonitor.right, monitorInfo.rcMonitor.bottom },
                 NativeRect{ monitorInfo.rcWork.left, monitorInfo.rcWork.top, monitorInfo.rcWork.right, monitorInfo.rcWork.bottom },
                 (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
                 true,
+                false,
                 context->Generation });
         }
 
@@ -2951,7 +2978,7 @@ private:
         ++m_topologyGeneration;
         EnumMonitorContext context{ &screens, m_topologyGeneration };
         EnumDisplayMonitors(nullptr, nullptr, MonitorEnumCallback, reinterpret_cast<LPARAM>(&context));
-        const std::unordered_map<std::wstring, MonitorIdentity> activeTargetsByGdiDeviceName = EnumerateActiveDisplayTargets();
+        const std::unordered_map<std::wstring, ActiveDisplaySource> activeSourcesByGdiDeviceName = EnumerateActiveDisplaySources();
         const std::vector<MonitorIdentity> identities = EnumerateMonitorIdentities();
 
         std::unordered_map<std::wstring, MonitorIdentity> identitiesByInterfaceName;
@@ -2979,10 +3006,10 @@ private:
             std::wstring normalizedName = std::to_wstring(index + 1);
             MonitorIdentity identity;
 
-            const auto activeTarget = activeTargetsByGdiDeviceName.find(NormalizeIdentifier(screens[index].RawDeviceName));
-            if (activeTarget != activeTargetsByGdiDeviceName.end())
+            const auto activeSource = activeSourcesByGdiDeviceName.find(NormalizeIdentifier(screens[index].RawDeviceName));
+            if (activeSource != activeSourcesByGdiDeviceName.end())
             {
-                identity = activeTarget->second;
+                identity = activeSource->second.PreferredIdentity;
             }
 
             const auto setupIdentity = identitiesByInterfaceName.find(NormalizeIdentifier(identity.DeviceInterfaceName));
@@ -3004,11 +3031,42 @@ private:
             screens[index].MonitorId = BuildStableMonitorId(identity, normalizedName, screens[index].RawDeviceName);
             screens[index].DeviceName = BuildMonitorDeviceName(identity, normalizedName);
             screens[index].IsConnected = true;
+            screens[index].IsDuplicateSource = activeSource != activeSourcesByGdiDeviceName.end() &&
+                activeSource->second.TargetCount > 1;
+
+            if (activeSource != activeSourcesByGdiDeviceName.end())
+            {
+                for (MonitorIdentity duplicateTargetIdentity : activeSource->second.TargetIdentities)
+                {
+                    const auto duplicateSetupIdentity = identitiesByInterfaceName.find(NormalizeIdentifier(duplicateTargetIdentity.DeviceInterfaceName));
+                    if (duplicateSetupIdentity != identitiesByInterfaceName.end())
+                    {
+                        FillMissingMonitorIdentity(duplicateTargetIdentity, duplicateSetupIdentity->second);
+                    }
+
+                    const auto duplicateInstanceIdentity = identitiesByInstanceId.find(NormalizeIdentifier(duplicateTargetIdentity.DeviceInstanceId));
+                    if (duplicateInstanceIdentity != identitiesByInstanceId.end())
+                    {
+                        FillMissingMonitorIdentity(duplicateTargetIdentity, duplicateInstanceIdentity->second);
+                    }
+
+                    AddMonitorIdentifier(screens[index].DuplicateTargetIdentifiers, duplicateTargetIdentity.DeviceInterfaceName);
+                    AddMonitorIdentifier(screens[index].DuplicateTargetIdentifiers, duplicateTargetIdentity.DeviceInstanceId);
+                    AddMonitorIdentifier(screens[index].DuplicateTargetIdentifiers, duplicateTargetIdentity.EdidSerial);
+                    AddMonitorIdentifier(
+                        screens[index].DuplicateTargetIdentifiers,
+                        BuildStableMonitorId(duplicateTargetIdentity, normalizedName, screens[index].RawDeviceName));
+                }
+            }
 
             AddMonitorIdentifier(connectedIdentityKeys, screens[index].DeviceInterfaceName);
             AddMonitorIdentifier(connectedIdentityKeys, screens[index].DeviceInstanceId);
             AddMonitorIdentifier(connectedIdentityKeys, screens[index].EdidSerial);
             AddMonitorIdentifier(connectedIdentityKeys, screens[index].MonitorId);
+            for (const std::wstring& duplicateTargetIdentifier : screens[index].DuplicateTargetIdentifiers)
+            {
+                AddMonitorIdentifier(connectedIdentityKeys, duplicateTargetIdentifier);
+            }
         }
 
         std::vector<MonitorDescriptor> disconnectedScreens;
@@ -3048,6 +3106,8 @@ private:
                 identity.EdidSerial,
                 {},
                 {},
+                {},
+                false,
                 false,
                 false,
                 m_topologyGeneration });
@@ -3122,7 +3182,6 @@ private:
     {
         const AppRule* Rule{};
         std::wstring NormalizedPath{};
-        std::wstring ExecutableName{};
     };
 
     [[nodiscard]] static int GetCurrentMinuteOfDay() noexcept
@@ -3150,7 +3209,12 @@ private:
         return current >= start || current < end;
     }
 
-    [[nodiscard]] static bool MatchesCondition(const RuleCondition& condition, int monitorCount, int currentMinute) noexcept
+    [[nodiscard]] static bool MatchesCondition(
+        const RuleCondition& condition,
+        int monitorCount,
+        bool hasDuplicateDisplay,
+        bool hasDuplicatedTargetMonitor,
+        int currentMinute) noexcept
     {
         if (!condition.IsEnabled)
         {
@@ -3167,41 +3231,68 @@ private:
             return false;
         }
 
+        if (condition.RequireDuplicateDisplay && !hasDuplicateDisplay)
+        {
+            return false;
+        }
+
+        if (condition.RequireTargetMonitorDuplicated && !hasDuplicatedTargetMonitor)
+        {
+            return false;
+        }
+
         return !condition.UseTimeRange ||
             IsMinuteInRange(currentMinute, condition.StartMinuteOfDay, condition.EndMinuteOfDay);
     }
 
-    [[nodiscard]] static bool IsRuleActive(const AppRule& rule, int monitorCount, int currentMinute) noexcept
+    [[nodiscard]] static bool HasDuplicatedTargetMonitor(const AppRule& rule, const std::vector<MonitorDescriptor>& screens)
+    {
+        return std::ranges::any_of(screens, [&rule](const MonitorDescriptor& screen) {
+            return screen.IsDuplicateSource && MatchesMonitorSelection(rule, screen);
+            });
+    }
+
+    [[nodiscard]] static bool IsRuleActive(
+        const AppRule& rule,
+        const std::vector<MonitorDescriptor>& screens,
+        int monitorCount,
+        bool hasDuplicateDisplay,
+        int currentMinute)
     {
         if (!rule.IsEnabled)
         {
             return false;
         }
 
-        if (MatchesCondition(rule.DeactivationCondition, monitorCount, currentMinute))
+        const bool hasDuplicatedTargetMonitor = HasDuplicatedTargetMonitor(rule, screens);
+        if (MatchesCondition(rule.DeactivationCondition, monitorCount, hasDuplicateDisplay, hasDuplicatedTargetMonitor, currentMinute))
         {
             return false;
         }
 
         return !rule.ActivationCondition.IsEnabled ||
-            MatchesCondition(rule.ActivationCondition, monitorCount, currentMinute);
+            MatchesCondition(rule.ActivationCondition, monitorCount, hasDuplicateDisplay, hasDuplicatedTargetMonitor, currentMinute);
     }
 
-    [[nodiscard]] static std::vector<PreparedRuleMatch> BuildPreparedRuleMatches(const std::vector<AppRule>& rules, int monitorCount, int currentMinute)
+    [[nodiscard]] static std::vector<PreparedRuleMatch> BuildPreparedRuleMatches(
+        const std::vector<AppRule>& rules,
+        const std::vector<MonitorDescriptor>& screens,
+        int monitorCount,
+        bool hasDuplicateDisplay,
+        int currentMinute)
     {
         std::vector<PreparedRuleMatch> preparedRules;
         preparedRules.reserve(rules.size());
         for (const AppRule& rule : rules)
         {
-            if (!IsRuleActive(rule, monitorCount, currentMinute))
+            if (!IsRuleActive(rule, screens, monitorCount, hasDuplicateDisplay, currentMinute))
             {
                 continue;
             }
 
             preparedRules.push_back(PreparedRuleMatch{
                 &rule,
-                NormalizePath(rule.ExecutablePath),
-                ToLower(GetFileStem(rule.ExecutablePath)) });
+                NormalizePath(rule.ExecutablePath) });
         }
 
         return preparedRules;
@@ -3210,15 +3301,14 @@ private:
     [[nodiscard]] static const AppRule* FindRule(const std::vector<PreparedRuleMatch>& preparedRules, std::wstring_view executablePath)
     {
         const std::wstring normalizedPath = NormalizePath(executablePath);
-        const std::wstring executableName = ToLower(GetFileStem(executablePath));
+        if (normalizedPath.empty())
+        {
+            return nullptr;
+        }
+
         for (const PreparedRuleMatch& preparedRule : preparedRules)
         {
-            if (!normalizedPath.empty() && preparedRule.NormalizedPath == normalizedPath)
-            {
-                return preparedRule.Rule;
-            }
-
-            if (!executableName.empty() && preparedRule.ExecutableName == executableName)
+            if (preparedRule.NormalizedPath == normalizedPath)
             {
                 return preparedRule.Rule;
             }
@@ -3254,7 +3344,15 @@ private:
         const auto connectedMonitorCount = static_cast<int>(std::ranges::count_if(screens, [](const MonitorDescriptor& screen) noexcept {
             return screen.IsConnected;
             }));
-        const std::vector<PreparedRuleMatch> preparedRules = BuildPreparedRuleMatches(rules, connectedMonitorCount, GetCurrentMinuteOfDay());
+        const bool hasDuplicateDisplay = std::ranges::any_of(screens, [](const MonitorDescriptor& screen) noexcept {
+            return screen.IsDuplicateSource;
+            });
+        const std::vector<PreparedRuleMatch> preparedRules = BuildPreparedRuleMatches(
+            rules,
+            screens,
+            connectedMonitorCount,
+            hasDuplicateDisplay,
+            GetCurrentMinuteOfDay());
         const std::vector<RunningWindowInfo> windows = EnumerateWindows();
         std::map<std::wstring, OverlayUpdate> overlayUpdates;
         std::vector<ProtectedWindowStatus> statuses;
@@ -3451,6 +3549,7 @@ private:
     std::vector<AppRule> m_rules{};
     std::atomic_bool m_isEvaluateMessageQueued{ false };
     std::atomic_bool m_hasPendingEvaluation{ false };
+    std::atomic_bool m_isEvaluating{ false };
     std::map<std::wstring, std::unique_ptr<OverlayWindow>> m_overlays{};
     EngineSnapshot m_snapshot{};
 #ifdef _DEBUG
@@ -3485,12 +3584,16 @@ ProtectionEngine g_engine;
     int activationConditionEnabled,
     int activationMinMonitorCount,
     int activationMaxMonitorCount,
+    int activationRequireDuplicateDisplay,
+    int activationRequireTargetMonitorDuplicated,
     int activationUseTimeRange,
     int activationStartMinuteOfDay,
     int activationEndMinuteOfDay,
     int deactivationConditionEnabled,
     int deactivationMinMonitorCount,
     int deactivationMaxMonitorCount,
+    int deactivationRequireDuplicateDisplay,
+    int deactivationRequireTargetMonitorDuplicated,
     int deactivationUseTimeRange,
     int deactivationStartMinuteOfDay,
     int deactivationEndMinuteOfDay)
@@ -3509,6 +3612,8 @@ ProtectionEngine g_engine;
         activationConditionEnabled != 0,
         std::clamp(activationMinMonitorCount, 0, 64),
         std::clamp(activationMaxMonitorCount, 0, 64),
+        activationRequireDuplicateDisplay != 0,
+        activationRequireTargetMonitorDuplicated != 0,
         activationUseTimeRange != 0,
         std::clamp(activationStartMinuteOfDay, 0, MinutesPerDay - 1),
         std::clamp(activationEndMinuteOfDay, 0, MinutesPerDay - 1) };
@@ -3516,6 +3621,8 @@ ProtectionEngine g_engine;
         deactivationConditionEnabled != 0,
         std::clamp(deactivationMinMonitorCount, 0, 64),
         std::clamp(deactivationMaxMonitorCount, 0, 64),
+        deactivationRequireDuplicateDisplay != 0,
+        deactivationRequireTargetMonitorDuplicated != 0,
         deactivationUseTimeRange != 0,
         std::clamp(deactivationStartMinuteOfDay, 0, MinutesPerDay - 1),
         std::clamp(deactivationEndMinuteOfDay, 0, MinutesPerDay - 1) };
@@ -3601,12 +3708,16 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
     int activationConditionEnabled,
     int activationMinMonitorCount,
     int activationMaxMonitorCount,
+    int activationRequireDuplicateDisplay,
+    int activationRequireTargetMonitorDuplicated,
     int activationUseTimeRange,
     int activationStartMinuteOfDay,
     int activationEndMinuteOfDay,
     int deactivationConditionEnabled,
     int deactivationMinMonitorCount,
     int deactivationMaxMonitorCount,
+    int deactivationRequireDuplicateDisplay,
+    int deactivationRequireTargetMonitorDuplicated,
     int deactivationUseTimeRange,
     int deactivationStartMinuteOfDay,
     int deactivationEndMinuteOfDay)
@@ -3625,12 +3736,16 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
         activationConditionEnabled,
         activationMinMonitorCount,
         activationMaxMonitorCount,
+        activationRequireDuplicateDisplay,
+        activationRequireTargetMonitorDuplicated,
         activationUseTimeRange,
         activationStartMinuteOfDay,
         activationEndMinuteOfDay,
         deactivationConditionEnabled,
         deactivationMinMonitorCount,
         deactivationMaxMonitorCount,
+        deactivationRequireDuplicateDisplay,
+        deactivationRequireTargetMonitorDuplicated,
         deactivationUseTimeRange,
         deactivationStartMinuteOfDay,
         deactivationEndMinuteOfDay));
