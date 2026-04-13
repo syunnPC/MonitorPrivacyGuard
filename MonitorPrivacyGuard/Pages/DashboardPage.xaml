@@ -7,31 +7,39 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="36,28,36,24">
-        <StackPanel Spacing="24">
+    <ScrollViewer Padding="{StaticResource StandardPagePadding}">
+        <StackPanel
+            x:Name="DashboardContent"
+            Spacing="24"
+            SizeChanged="DashboardContentSizeChanged">
 
             <!-- セクションヘッダー -->
             <TextBlock
                 x:Uid="DashboardPage_Title"
-                FontSize="28"
-                FontWeight="SemiBold" />
+                Style="{StaticResource PageHeaderTextStyle}" />
 
             <!-- ステータスカード群 -->
-            <Grid ColumnSpacing="16" RowSpacing="16">
+            <Grid
+                x:Name="StatsGrid"
+                ColumnSpacing="16"
+                RowSpacing="16"
+                SizeChanged="StatsGridSizeChanged">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="StatsColumn0" Width="*" />
+                    <ColumnDefinition x:Name="StatsColumn1" Width="*" />
+                    <ColumnDefinition x:Name="StatsColumn2" Width="*" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
                 <!-- ルール数カード -->
                 <Border
+                    x:Name="RuleCountCard"
                     Grid.Column="0"
-                    Padding="24,20"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8">
+                    Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon
@@ -55,19 +63,16 @@
 
                 <!-- 追跡中ウインドウ数カード -->
                 <Border
+                    x:Name="TrackedCountCard"
                     Grid.Column="1"
-                    Padding="24,20"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8">
+                    Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon
                                 VerticalAlignment="Center"
                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                 FontSize="20"
-                                Foreground="#4CAF50"
+                                Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                                 Glyph="&#xE7B3;" />
                             <TextBlock
                                 x:Uid="DashboardPage_TrackedCountLabel"
@@ -84,19 +89,16 @@
 
                 <!-- オーバーレイ数カード -->
                 <Border
+                    x:Name="OverlayCountCard"
                     Grid.Column="2"
-                    Padding="24,20"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8">
+                    Style="{StaticResource CardBorderStyle}">
                     <StackPanel Spacing="8">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon
                                 VerticalAlignment="Center"
                                 FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                 FontSize="20"
-                                Foreground="#FF9800"
+                                Foreground="{ThemeResource SystemFillColorCautionBrush}"
                                 Glyph="&#xE739;" />
                             <TextBlock
                                 x:Uid="DashboardPage_OverlayCountLabel"
@@ -113,13 +115,15 @@
             </Grid>
 
             <!-- 保護トグルカード -->
-            <Border
-                Padding="24,20"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <Grid>
+            <Border Style="{StaticResource CardBorderStyle}">
+                <Grid
+                    x:Name="ProtectionGrid"
+                    ColumnSpacing="16"
+                    RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -127,6 +131,7 @@
 
                     <StackPanel Spacing="4" VerticalAlignment="Center">
                         <TextBlock
+                            x:Name="ProtectionTitle"
                             x:Uid="DashboardPage_ProtectionTitle"
                             FontSize="18"
                             FontWeight="SemiBold" />
@@ -139,24 +144,23 @@
                     <ToggleSwitch
                         x:Name="ProtectionToggle"
                         Grid.Column="1"
+                        AutomationProperties.LabeledBy="{Binding ElementName=ProtectionTitle}"
                         VerticalAlignment="Center"
                         Toggled="ProtectionToggleToggled" />
                 </Grid>
             </Border>
 
             <!-- クイック操作 -->
-            <Border
-                Padding="24,20"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-                <StackPanel Spacing="12">
+            <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="12">
                     <TextBlock
                         x:Uid="DashboardPage_QuickActionsTitle"
                         FontSize="18"
                         FontWeight="SemiBold" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
+                    <StackPanel
+                        x:Name="QuickActionsPanel"
+                        Orientation="Horizontal"
+                        Spacing="12">
                         <Button Click="EvaluateButtonClick" Style="{ThemeResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
@@ -20,6 +21,16 @@ public sealed partial class RulesPage : Page
     private const int MaxBlurRadius = 128;
     private const int MaxConditionMonitorCount = 64;
     private const int MinutesPerDay = 24 * 60;
+    private const double VerticalRulesLayoutMaxWidth = 920.0;
+    private const double CompactEditorMaxWidth = 760.0;
+    private const double CompactRuleActionMaxWidth = 560.0;
+    private const double CompactRulesListMaxHeight = 240.0;
+
+    private static readonly GridLength CollapsedColumnWidth = new(0.0);
+    private static readonly GridLength RuleListColumnWidth = new(0.36, GridUnitType.Star);
+    private static readonly GridLength StarColumnWidth = new(1.0, GridUnitType.Star);
+
+    private bool _isUpdatingColorEditor;
 
     public RulesPage()
     {
@@ -29,8 +40,12 @@ public sealed partial class RulesPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        ToolTipService.SetToolTip(RefreshRunningAppsButton, LocalizedResources.GetString("Rules.RefreshRunningAppsTooltip"));
-        ToolTipService.SetToolTip(UseRunningAppButton, LocalizedResources.GetString("Rules.UseRunningAppTooltip"));
+        string refreshRunningAppsText = LocalizedResources.GetString("Rules.RefreshRunningAppsTooltip");
+        string useRunningAppText = LocalizedResources.GetString("Rules.UseRunningAppTooltip");
+        ToolTipService.SetToolTip(RefreshRunningAppsButton, refreshRunningAppsText);
+        ToolTipService.SetToolTip(UseRunningAppButton, useRunningAppText);
+        AutomationProperties.SetName(RefreshRunningAppsButton, refreshRunningAppsText);
+        AutomationProperties.SetName(UseRunningAppButton, useRunningAppText);
         RefreshRules();
         RefreshMonitors();
         RefreshRunningApps();
@@ -204,7 +219,122 @@ public sealed partial class RulesPage : Page
     {
         _ = sender;
         _ = e;
+        if (_isUpdatingColorEditor)
+        {
+            return;
+        }
+
         UpdateColorPreview(ColorTextBox.Text.Trim());
+    }
+
+    private void RulesLayoutGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        bool useVerticalMasterDetails = e.NewSize.Width < VerticalRulesLayoutMaxWidth;
+        bool useCompactEditor = e.NewSize.Width < CompactEditorMaxWidth;
+
+        ApplyMasterDetailsLayout(useVerticalMasterDetails);
+        ApplyListEffectLayout(useCompactEditor);
+        ApplyEffectParametersLayout(useCompactEditor);
+        ApplyConditionsLayout(useCompactEditor);
+        RuleActionButtonsPanel.Orientation = e.NewSize.Width < CompactRuleActionMaxWidth
+            ? Orientation.Vertical
+            : Orientation.Horizontal;
+    }
+
+    private void ApplyMasterDetailsLayout(bool useVerticalLayout)
+    {
+        if (useVerticalLayout)
+        {
+            RulesLayoutGrid.ColumnSpacing = 0;
+            RulesListColumn.Width = StarColumnWidth;
+            RulesListColumn.MinWidth = 0;
+            RulesListColumn.MaxWidth = double.PositiveInfinity;
+            RuleEditorColumn.Width = CollapsedColumnWidth;
+            RulesListView.MaxHeight = CompactRulesListMaxHeight;
+
+            Grid.SetRow(RulesListPane, 0);
+            Grid.SetRowSpan(RulesListPane, 1);
+            Grid.SetColumn(RulesListPane, 0);
+            Grid.SetColumnSpan(RulesListPane, 1);
+            Grid.SetRow(RuleEditorPane, 1);
+            Grid.SetRowSpan(RuleEditorPane, 1);
+            Grid.SetColumn(RuleEditorPane, 0);
+            Grid.SetColumnSpan(RuleEditorPane, 1);
+            return;
+        }
+
+        RulesLayoutGrid.ColumnSpacing = 24;
+        RulesListColumn.Width = RuleListColumnWidth;
+        RulesListColumn.MinWidth = 260;
+        RulesListColumn.MaxWidth = 380;
+        RuleEditorColumn.Width = StarColumnWidth;
+        RulesListView.MaxHeight = double.PositiveInfinity;
+
+        Grid.SetRow(RulesListPane, 0);
+        Grid.SetRowSpan(RulesListPane, 2);
+        Grid.SetColumn(RulesListPane, 0);
+        Grid.SetColumnSpan(RulesListPane, 1);
+        Grid.SetRow(RuleEditorPane, 0);
+        Grid.SetRowSpan(RuleEditorPane, 2);
+        Grid.SetColumn(RuleEditorPane, 1);
+        Grid.SetColumnSpan(RuleEditorPane, 1);
+    }
+
+    private void ApplyListEffectLayout(bool useVerticalLayout)
+    {
+        ApplyGridChildLayout(ListModePanel, row: 0, column: 0, columnSpan: useVerticalLayout ? 2 : 1);
+        ApplyGridChildLayout(
+            EffectTypePanel,
+            row: useVerticalLayout ? 1 : 0,
+            column: useVerticalLayout ? 0 : 1,
+            columnSpan: useVerticalLayout ? 2 : 1);
+        ListEffectGrid.ColumnSpacing = useVerticalLayout ? 0 : 16;
+    }
+
+    private void ApplyEffectParametersLayout(bool useVerticalLayout)
+    {
+        ApplyGridChildLayout(FillColorPanel, row: 0, column: 0, columnSpan: useVerticalLayout ? 3 : 1);
+        ApplyGridChildLayout(
+            OpacityPanel,
+            row: useVerticalLayout ? 1 : 0,
+            column: useVerticalLayout ? 0 : 1,
+            columnSpan: useVerticalLayout ? 3 : 1);
+        ApplyGridChildLayout(
+            BlurRadiusPanel,
+            row: useVerticalLayout ? 2 : 0,
+            column: useVerticalLayout ? 0 : 2,
+            columnSpan: useVerticalLayout ? 3 : 1);
+        EffectParametersGrid.ColumnSpacing = useVerticalLayout ? 0 : 16;
+    }
+
+    private void ApplyConditionsLayout(bool useVerticalLayout)
+    {
+        ApplyGridChildLayout(ActivationConditionPanel, row: 0, column: 0, columnSpan: useVerticalLayout ? 2 : 1);
+        ApplyGridChildLayout(
+            DeactivationConditionPanel,
+            row: useVerticalLayout ? 1 : 0,
+            column: useVerticalLayout ? 0 : 1,
+            columnSpan: useVerticalLayout ? 2 : 1);
+        ConditionsGrid.ColumnSpacing = useVerticalLayout ? 0 : 16;
+    }
+
+    private static void ApplyGridChildLayout(FrameworkElement element, int row, int column, int columnSpan)
+    {
+        Grid.SetRow(element, row);
+        Grid.SetColumn(element, column);
+        Grid.SetColumnSpan(element, columnSpan);
+    }
+
+    private void SolidColorPickerColorChanged(ColorPicker sender, ColorChangedEventArgs args)
+    {
+        _ = sender;
+        if (_isUpdatingColorEditor)
+        {
+            return;
+        }
+
+        SetColorEditorColor(args.NewColor, updateText: true);
     }
 
     private void LoadRuleIntoEditor(AppRule rule)
@@ -275,14 +405,35 @@ public sealed partial class RulesPage : Page
 
     private void UpdateColorPreview(string colorText)
     {
-        if (ColorPreview is null)
-        {
-            return;
-        }
-
         if (TryParseRgbColor(colorText, out byte red, out byte green, out byte blue))
         {
-            ColorPreview.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, red, green, blue));
+            SetColorEditorColor(Windows.UI.Color.FromArgb(255, red, green, blue), updateText: false);
+        }
+    }
+
+    private void SetColorEditorColor(Windows.UI.Color color, bool updateText)
+    {
+        _isUpdatingColorEditor = true;
+        try
+        {
+            if (ColorPreview is not null)
+            {
+                ColorPreview.Background = new SolidColorBrush(color);
+            }
+
+            if (SolidColorPicker is not null)
+            {
+                SolidColorPicker.Color = color;
+            }
+
+            if (updateText && ColorTextBox is not null)
+            {
+                ColorTextBox.Text = FormatRgbColor(color);
+            }
+        }
+        finally
+        {
+            _isUpdatingColorEditor = false;
         }
     }
 
@@ -454,6 +605,11 @@ public sealed partial class RulesPage : Page
         return TryParseRgbColor(colorText, out byte red, out byte green, out byte blue)
             ? $"#{red:X2}{green:X2}{blue:X2}"
             : DefaultSolidColor;
+    }
+
+    private static string FormatRgbColor(Windows.UI.Color color)
+    {
+        return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
     }
 
     private static bool TryParseRgbColor(string colorText, out byte red, out byte green, out byte blue)

@@ -1,3 +1,4 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using MonitorPrivacyGuard.Models;
@@ -7,6 +8,8 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class StatusPage : Page
 {
+    private const double VerticalSummaryMaxWidth = 520.0;
+
     public StatusPage()
     {
         InitializeComponent();
@@ -32,6 +35,14 @@ public sealed partial class StatusPage : Page
             TrackedSummaryText.Text = LocalizedResources.Format("Status.TrackedSummaryFormat", snapshot.TrackedWindowCount);
             OverlaySummaryText.Text = LocalizedResources.Format("Status.OverlaySummaryFormat", snapshot.OverlayCount);
         });
+    }
+
+    private void StatusLayoutGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        SummaryPanel.Orientation = e.NewSize.Width < VerticalSummaryMaxWidth
+            ? Orientation.Vertical
+            : Orientation.Horizontal;
     }
 }
 

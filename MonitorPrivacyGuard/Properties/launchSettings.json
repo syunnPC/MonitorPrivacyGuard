@@ -1,8 +1,5 @@
 {
   "profiles": {
-    "MonitorPrivacyGuard (Package)": {
-      "commandName": "MsixPackage"
-    },
     "MonitorPrivacyGuard (Unpackaged)": {
       "commandName": "Project"
     }

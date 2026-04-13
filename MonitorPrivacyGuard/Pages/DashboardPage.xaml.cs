@@ -9,6 +9,13 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class DashboardPage : Page
 {
+    private const double CompactDashboardActionsMaxWidth = 560.0;
+    private const double TwoColumnStatsMinWidth = 560.0;
+    private const double ThreeColumnStatsMinWidth = 860.0;
+
+    private static readonly GridLength StarColumnWidth = new(1.0, GridUnitType.Star);
+    private static readonly GridLength CollapsedColumnWidth = new(0.0);
+
     private bool _isLoading;
 
     public DashboardPage()
@@ -67,6 +74,49 @@ public sealed partial class DashboardPage : Page
         ServiceLocator.Configuration.ProtectionEnabled = ProtectionToggle.IsOn;
         ServiceLocator.ApplyConfiguration();
         UpdateProtectionStatusText();
+    }
+
+    private void StatsGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        int columnCount = e.NewSize.Width >= ThreeColumnStatsMinWidth
+            ? 3
+            : e.NewSize.Width >= TwoColumnStatsMinWidth
+                ? 2
+                : 1;
+
+        ApplyStatsLayout(columnCount);
+    }
+
+    private void ApplyStatsLayout(int columnCount)
+    {
+        StatsColumn0.Width = StarColumnWidth;
+        StatsColumn1.Width = columnCount >= 2 ? StarColumnWidth : CollapsedColumnWidth;
+        StatsColumn2.Width = columnCount >= 3 ? StarColumnWidth : CollapsedColumnWidth;
+
+        Grid.SetRow(RuleCountCard, 0);
+        Grid.SetColumn(RuleCountCard, 0);
+        Grid.SetColumnSpan(RuleCountCard, 1);
+
+        Grid.SetRow(TrackedCountCard, columnCount == 1 ? 1 : 0);
+        Grid.SetColumn(TrackedCountCard, columnCount == 1 ? 0 : 1);
+        Grid.SetColumnSpan(TrackedCountCard, 1);
+
+        Grid.SetRow(OverlayCountCard, columnCount == 3 ? 0 : columnCount);
+        Grid.SetColumn(OverlayCountCard, columnCount == 3 ? 2 : 0);
+        Grid.SetColumnSpan(OverlayCountCard, columnCount == 2 ? 2 : 1);
+    }
+
+    private void DashboardContentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        bool useCompactActions = e.NewSize.Width < CompactDashboardActionsMaxWidth;
+
+        QuickActionsPanel.Orientation = useCompactActions ? Orientation.Vertical : Orientation.Horizontal;
+        ProtectionGrid.ColumnSpacing = useCompactActions ? 0 : 16;
+        Grid.SetRow(ProtectionToggle, useCompactActions ? 1 : 0);
+        Grid.SetColumn(ProtectionToggle, useCompactActions ? 0 : 1);
+        ProtectionToggle.HorizontalAlignment = useCompactActions ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     }
 
     private void EvaluateButtonClick(object sender, RoutedEventArgs e)

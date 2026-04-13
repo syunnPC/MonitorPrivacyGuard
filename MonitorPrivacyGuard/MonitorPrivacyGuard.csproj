@@ -10,8 +10,10 @@
     <PublishProfile>win-$(Platform).pubxml</PublishProfile>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
+    <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
@@ -29,14 +31,6 @@
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
 
-  <!--
-    Defining the "Msix" ProjectCapability here allows the Single-project MSIX Packaging
-    Tools extension to be activated for this project even if the Windows App SDK Nuget
-    package has not yet been restored.
-  -->
-  <ItemGroup Condition="'$(DisableMsixProjectCapabilityAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
-    <ProjectCapability Include="Msix" />
-  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.1721" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260317003" />
@@ -44,15 +38,6 @@
   <ItemGroup>
     <ProjectReference Include="..\MonitorPrivacyGuard.Core\MonitorPrivacyGuard.Core.vcxproj" ReferenceOutputAssembly="false" OutputItemType="Content" Private="false" />
   </ItemGroup>
-
-  <!--
-    Defining the "HasPackageAndPublishMenuAddedByProject" property here allows the Solution
-    Explorer "Package and Publish" context menu entry to be enabled for this project even if
-    the Windows App SDK Nuget package has not yet been restored.
-  -->
-  <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
-    <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
-  </PropertyGroup>
 
   <!-- Publish Properties -->
   <PropertyGroup>
@@ -81,7 +66,16 @@
       Condition="Exists('..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.pdb')" />
   </Target>
 
-  <Target Name="CopyNativeCoreToPublish" AfterTargets="Publish">
+  <Target Name="AddNativeCoreToSingleFileBundle" BeforeTargets="_ComputeFilesToBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.dll">
+        <RelativePath>MonitorPrivacyGuard.Core.dll</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="CopyNativeCoreToPublish" AfterTargets="Publish" Condition="'$(PublishSingleFile)' != 'true'">
     <Copy
       SourceFiles="..\MonitorPrivacyGuard.Core\$(NativeCorePlatform)\$(Configuration)\MonitorPrivacyGuard.Core.dll"
       DestinationFolder="$(PublishDir)"

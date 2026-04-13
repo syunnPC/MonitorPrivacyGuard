@@ -10,6 +10,8 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class LogPage : Page
 {
+    private const double VerticalLogFilterMaxWidth = 620.0;
+
     private readonly List<GuardLogEntry> _allEntries = [];
     private readonly HashSet<string> _knownModules = [];
 
@@ -117,6 +119,14 @@ public sealed partial class LogPage : Page
         _ = e;
         _allEntries.Clear();
         LogListView.Items.Clear();
+    }
+
+    private void LogLayoutGridSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        LogFilterPanel.Orientation = e.NewSize.Width < VerticalLogFilterMaxWidth
+            ? Orientation.Vertical
+            : Orientation.Horizontal;
     }
 
     private bool MatchesFilter(GuardLogEntry entry)

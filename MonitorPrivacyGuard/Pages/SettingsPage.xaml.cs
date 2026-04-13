@@ -9,6 +9,8 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class SettingsPage : Page
 {
+    private const double VerticalSettingsRowMaxWidth = 700.0;
+    private const double StandardSettingEditorMaxWidth = 260.0;
     private const double TrackingTickRateMin = 0.5;
     private const double TrackingTickRateMax = 100.0;
     private const int TrackingIntervalMinMs = 10;
@@ -163,6 +165,37 @@ public sealed partial class SettingsPage : Page
         ServiceLocator.SaveAndApplyConfiguration();
 
         ShowInfoBar("Settings.Info.SavedMessage");
+    }
+
+    private void SettingsContentSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _ = sender;
+        bool useVerticalRows = e.NewSize.Width < VerticalSettingsRowMaxWidth;
+
+        ApplySettingRowLayout(StartWithWindowsRow, StartWithWindowsToggle, useVerticalRows);
+        ApplySettingRowLayout(StartMinimizedRow, StartMinimizedToggle, useVerticalRows);
+        ApplySettingRowLayout(RunElevatedRow, RunElevatedToggle, useVerticalRows);
+        ApplySettingRowLayout(CloseBehaviorRow, CloseBehaviorComboBox, useVerticalRows);
+        ApplySettingRowLayout(ThemeModeRow, ThemeModeComboBox, useVerticalRows);
+        ApplySettingRowLayout(LanguageRow, LanguageComboBox, useVerticalRows);
+        ApplySettingRowLayout(TrackingSpeedRow, TrackingTickRateNumberBox, useVerticalRows);
+    }
+
+    private static void ApplySettingRowLayout(Grid row, FrameworkElement editor, bool useVerticalLayout)
+    {
+        row.ColumnSpacing = useVerticalLayout ? 0 : 16;
+        Grid.SetRow(editor, useVerticalLayout ? 1 : 0);
+        Grid.SetColumn(editor, useVerticalLayout ? 0 : 1);
+        Grid.SetColumnSpan(editor, useVerticalLayout ? 2 : 1);
+
+        if (editor is ToggleSwitch)
+        {
+            editor.HorizontalAlignment = useVerticalLayout ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            return;
+        }
+
+        editor.HorizontalAlignment = HorizontalAlignment.Stretch;
+        editor.MaxWidth = useVerticalLayout ? double.PositiveInfinity : StandardSettingEditorMaxWidth;
     }
 
     private void ShowInfoBar(string messageResourceKey, InfoBarSeverity severity = InfoBarSeverity.Success)

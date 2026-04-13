@@ -7,102 +7,148 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <ScrollViewer Padding="36,28,36,24">
-        <StackPanel Spacing="24">
+    <ScrollViewer Padding="{StaticResource StandardPagePadding}">
+        <StackPanel
+            x:Name="SettingsContent"
+            Spacing="24"
+            SizeChanged="SettingsContentSizeChanged">
             <TextBlock
                 x:Uid="SettingsPage_Title"
-                FontSize="28"
-                FontWeight="SemiBold" />
+                Style="{StaticResource PageHeaderTextStyle}" />
 
-            <Border
-                Padding="24,20"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
+            <Border Style="{StaticResource CardBorderStyle}">
                 <StackPanel Spacing="18">
                     <TextBlock
                         x:Uid="SettingsPage_StartupSectionTitle"
                         FontSize="18"
                         FontWeight="SemiBold" />
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="StartWithWindowsRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_StartWithWindowsTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="StartWithWindowsTitle"
+                                x:Uid="SettingsPage_StartWithWindowsTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_StartWithWindowsDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ToggleSwitch
                             x:Name="StartWithWindowsToggle"
                             Grid.Column="1"
+                            AutomationProperties.LabeledBy="{Binding ElementName=StartWithWindowsTitle}"
                             VerticalAlignment="Center"
                             Toggled="StartupToggleToggled" />
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="StartMinimizedRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_StartMinimizedTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="StartMinimizedTitle"
+                                x:Uid="SettingsPage_StartMinimizedTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_StartMinimizedDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ToggleSwitch
                             x:Name="StartMinimizedToggle"
                             Grid.Column="1"
+                            AutomationProperties.LabeledBy="{Binding ElementName=StartMinimizedTitle}"
                             VerticalAlignment="Center"
                             Toggled="StartupToggleToggled" />
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="RunElevatedRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_RunElevatedTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="RunElevatedTitle"
+                                x:Uid="SettingsPage_RunElevatedTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_RunElevatedDescription"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ToggleSwitch
                             x:Name="RunElevatedToggle"
                             Grid.Column="1"
+                            AutomationProperties.LabeledBy="{Binding ElementName=RunElevatedTitle}"
                             VerticalAlignment="Center"
                             Toggled="RunElevatedToggleToggled" />
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="CloseBehaviorRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_CloseBehaviorTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="CloseBehaviorTitle"
+                                x:Uid="SettingsPage_CloseBehaviorTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_CloseBehaviorDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ComboBox
                             x:Name="CloseBehaviorComboBox"
                             Grid.Column="1"
+                            MinWidth="180"
+                            MaxWidth="260"
+                            AutomationProperties.LabeledBy="{Binding ElementName=CloseBehaviorTitle}"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="CloseBehaviorComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorAskItem" />
@@ -111,22 +157,36 @@
                         </ComboBox>
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="ThemeModeRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_ThemeModeTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="ThemeModeTitle"
+                                x:Uid="SettingsPage_ThemeModeTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_ThemeModeDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ComboBox
                             x:Name="ThemeModeComboBox"
                             Grid.Column="1"
+                            MinWidth="180"
+                            MaxWidth="260"
+                            AutomationProperties.LabeledBy="{Binding ElementName=ThemeModeTitle}"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="ThemeModeComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_ThemeModeSystemItem" />
@@ -135,22 +195,36 @@
                         </ComboBox>
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="LanguageRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_LanguageTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="LanguageTitle"
+                                x:Uid="SettingsPage_LanguageTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_LanguageDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <ComboBox
                             x:Name="LanguageComboBox"
                             Grid.Column="1"
+                            MinWidth="180"
+                            MaxWidth="260"
+                            AutomationProperties.LabeledBy="{Binding ElementName=LanguageTitle}"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="LanguageComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_LanguageJapaneseItem" />
@@ -158,23 +232,37 @@
                         </ComboBox>
                     </Grid>
 
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="TrackingSpeedRow"
+                        ColumnSpacing="16"
+                        RowSpacing="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="260" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="SettingsPage_TrackingSpeedTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="TrackingSpeedTitle"
+                                x:Uid="SettingsPage_TrackingSpeedTitle"
+                                FontWeight="SemiBold" />
                             <TextBlock
                                 x:Uid="SettingsPage_TrackingSpeedDescription"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <NumberBox
                             x:Name="TrackingTickRateNumberBox"
                             x:Uid="SettingsPage_TrackingTickRateNumberBox"
                             Grid.Column="1"
+                            MinWidth="180"
+                            MaxWidth="260"
+                            AutomationProperties.LabeledBy="{Binding ElementName=TrackingSpeedTitle}"
                             HorizontalAlignment="Stretch"
                             LargeChange="10"
                             Maximum="100"

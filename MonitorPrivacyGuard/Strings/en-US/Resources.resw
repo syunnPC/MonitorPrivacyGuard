@@ -166,6 +166,9 @@
   <data name="RulesPage_FillColorLabel.Text" xml:space="preserve">
     <value>Fill color</value>
   </data>
+  <data name="RulesPage_ColorPickerButtonText.Text" xml:space="preserve">
+    <value>Pick</value>
+  </data>
   <data name="RulesPage_OpacityLabel.Text" xml:space="preserve">
     <value>Opacity: 230</value>
   </data>

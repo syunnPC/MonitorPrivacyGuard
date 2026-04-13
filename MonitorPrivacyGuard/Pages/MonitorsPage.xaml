@@ -8,7 +8,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid Padding="36,28,36,24" RowSpacing="24">
+    <Grid Padding="{StaticResource StandardPagePadding}" RowSpacing="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -23,8 +23,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock
                 x:Uid="MonitorsPage_Title"
-                FontSize="28"
-                FontWeight="SemiBold" />
+                Style="{StaticResource PageHeaderTextStyle}" />
             <Button Grid.Column="1" Click="RefreshButtonClick">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon
@@ -93,18 +92,20 @@
                             <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                                 <StackPanel Spacing="4">
                                     <TextBlock
+                                        x:Name="MonitorNameLabel"
                                         x:Uid="MonitorsPage_MonitorNameLabel"
                                         FontSize="12"
                                         FontWeight="SemiBold"
                                         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <Grid ColumnSpacing="8" HorizontalAlignment="Left">
+                                    <Grid ColumnSpacing="8" HorizontalAlignment="Stretch">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="360" />
+                                            <ColumnDefinition Width="*" MaxWidth="360" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox
                                             x:Uid="MonitorsPage_MonitorNameTextBox"
-                                            MinWidth="260"
+                                            MinWidth="220"
+                                            AutomationProperties.LabeledBy="{Binding ElementName=MonitorNameLabel}"
                                             FontSize="16"
                                             FontWeight="SemiBold"
                                             KeyDown="MonitorNameTextBoxKeyDown"
@@ -131,12 +132,16 @@
 
                             <Border
                                 Grid.Column="2"
-                                Padding="10,4"
+                                Height="24"
+                                Padding="8,0"
                                 VerticalAlignment="Center"
                                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
                                 CornerRadius="4"
                                 Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock x:Uid="MonitorsPage_PrimaryBadgeText" FontSize="12" />
+                                <TextBlock
+                                    x:Uid="MonitorsPage_PrimaryBadgeText"
+                                    VerticalAlignment="Center"
+                                    FontSize="12" />
                             </Border>
                         </Grid>
                     </Border>

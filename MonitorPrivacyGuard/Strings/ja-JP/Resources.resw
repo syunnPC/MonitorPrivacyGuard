@@ -166,6 +166,9 @@
   <data name="RulesPage_FillColorLabel.Text" xml:space="preserve">
     <value>塗りつぶし色</value>
   </data>
+  <data name="RulesPage_ColorPickerButtonText.Text" xml:space="preserve">
+    <value>選択</value>
+  </data>
   <data name="RulesPage_OpacityLabel.Text" xml:space="preserve">
     <value>不透明度: 230</value>
   </data>

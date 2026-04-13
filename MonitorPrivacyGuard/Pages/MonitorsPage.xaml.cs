@@ -176,10 +176,10 @@ public sealed partial class MonitorsPage : Page
         }
 
         // Canvas の利用可能サイズに合わせてスケーリング
-        double canvasWidth = Math.Max(MonitorMapCanvas.ActualWidth, 600);
-        double canvasHeight = Math.Max(MonitorMapCanvas.ActualHeight, 160);
-        double scaleX = (canvasWidth - 20) / totalWidth;
-        double scaleY = (canvasHeight - 20) / totalHeight;
+        double canvasWidth = MonitorMapCanvas.ActualWidth > 0 ? MonitorMapCanvas.ActualWidth : 600;
+        double canvasHeight = MonitorMapCanvas.ActualHeight > 0 ? MonitorMapCanvas.ActualHeight : 160;
+        double scaleX = Math.Max(1, canvasWidth - 20) / totalWidth;
+        double scaleY = Math.Max(1, canvasHeight - 20) / totalHeight;
         double scale = Math.Min(scaleX, scaleY);
 
         // 中央寄せオフセット

@@ -7,7 +7,11 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid Padding="36,28,36,24" RowSpacing="16">
+    <Grid
+        x:Name="LogLayoutGrid"
+        Padding="{StaticResource StandardPagePadding}"
+        RowSpacing="16"
+        SizeChanged="LogLayoutGridSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -17,8 +21,7 @@
         <!-- ヘッダー -->
         <TextBlock
             x:Uid="LogPage_Title"
-            FontSize="28"
-            FontWeight="SemiBold" />
+            Style="{StaticResource PageHeaderTextStyle}" />
 
         <!-- フィルタバー -->
         <Border
@@ -28,12 +31,19 @@
             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
             BorderThickness="1"
             CornerRadius="8">
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <StackPanel
+                x:Name="LogFilterPanel"
+                Orientation="Horizontal"
+                Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock x:Uid="LogPage_LevelLabel" VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="LevelFilterLabel"
+                        x:Uid="LogPage_LevelLabel"
+                        VerticalAlignment="Center" />
                     <ComboBox
                         x:Name="LevelFilterComboBox"
                         MinWidth="120"
+                        AutomationProperties.LabeledBy="{Binding ElementName=LevelFilterLabel}"
                         SelectedIndex="0"
                         SelectionChanged="LevelFilterComboBoxSelectionChanged">
                         <ComboBoxItem x:Uid="LogPage_LevelFilterAllItem" />
@@ -46,10 +56,14 @@
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock x:Uid="LogPage_ModuleLabel" VerticalAlignment="Center" />
+                    <TextBlock
+                        x:Name="ModuleFilterLabel"
+                        x:Uid="LogPage_ModuleLabel"
+                        VerticalAlignment="Center" />
                     <ComboBox
                         x:Name="ModuleFilterComboBox"
                         MinWidth="140"
+                        AutomationProperties.LabeledBy="{Binding ElementName=ModuleFilterLabel}"
                         SelectedIndex="0"
                         SelectionChanged="ModuleFilterComboBoxSelectionChanged">
                         <ComboBoxItem x:Uid="LogPage_ModuleFilterAllItem" />
@@ -95,7 +109,7 @@
                             <TextBlock
                                 FontSize="11"
                                 FontWeight="SemiBold"
-                                Foreground="White"
+                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}"
                                 HorizontalAlignment="Center"
                                 Text="{Binding Level}" />
                         </Border>

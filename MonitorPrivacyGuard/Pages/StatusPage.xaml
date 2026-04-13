@@ -7,7 +7,11 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid Padding="36,28,36,24" RowSpacing="20">
+    <Grid
+        x:Name="StatusLayoutGrid"
+        Padding="{StaticResource StandardPagePadding}"
+        RowSpacing="20"
+        SizeChanged="StatusLayoutGridSizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -17,11 +21,14 @@
         <!-- ヘッダー -->
         <TextBlock
             x:Uid="StatusPage_Title"
-            FontSize="28"
-            FontWeight="SemiBold" />
+            Style="{StaticResource PageHeaderTextStyle}" />
 
         <!-- サマリー -->
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="16">
+        <StackPanel
+            x:Name="SummaryPanel"
+            Grid.Row="1"
+            Orientation="Horizontal"
+            Spacing="16">
             <Border
                 Padding="14,8"
                 Background="{ThemeResource SubtleFillColorSecondaryBrush}"
@@ -30,7 +37,7 @@
                     <FontIcon
                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                         FontSize="14"
-                        Foreground="#4CAF50"
+                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
                         Glyph="&#xE7B3;" />
                     <TextBlock
                         x:Name="TrackedSummaryText"
@@ -45,7 +52,7 @@
                     <FontIcon
                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                         FontSize="14"
-                        Foreground="#FF9800"
+                        Foreground="{ThemeResource SystemFillColorCautionBrush}"
                         Glyph="&#xE739;" />
                     <TextBlock
                         x:Name="OverlaySummaryText"

@@ -8,14 +8,27 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <Grid Padding="36,28,36,24" ColumnSpacing="24">
+    <Grid
+        x:Name="RulesLayoutGrid"
+        Padding="{StaticResource StandardPagePadding}"
+        ColumnSpacing="24"
+        RowSpacing="16"
+        SizeChanged="RulesLayoutGridSizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="320" />
-            <ColumnDefinition Width="*" />
+            <ColumnDefinition
+                x:Name="RulesListColumn"
+                Width="0.36*"
+                MinWidth="260"
+                MaxWidth="380" />
+            <ColumnDefinition x:Name="RuleEditorColumn" Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- 左ペイン: ルール一覧 -->
-        <Grid RowSpacing="12">
+        <Grid x:Name="RulesListPane" RowSpacing="12">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -91,12 +104,10 @@
 
         <!-- 右ペイン: ルール編集 -->
         <Border
+            x:Name="RuleEditorPane"
             Grid.Column="1"
             Padding="28,24"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="8">
+            Style="{StaticResource CardBorderStyle}">
             <ScrollViewer>
                 <StackPanel Spacing="20">
                     <TextBlock
@@ -116,6 +127,7 @@
                         CornerRadius="6">
                         <StackPanel Spacing="10">
                             <TextBlock
+                                x:Name="RunningAppsTitle"
                                 x:Uid="RulesPage_RunningAppsTitle"
                                 FontSize="14"
                                 FontWeight="SemiBold" />
@@ -127,6 +139,7 @@
                                 </Grid.ColumnDefinitions>
                                 <ComboBox
                                     x:Name="RunningAppsComboBox"
+                                    AutomationProperties.LabeledBy="{Binding ElementName=RunningAppsTitle}"
                                     DisplayMemberPath="DisplayText"
                                     HorizontalAlignment="Stretch" />
                                 <Button
@@ -154,19 +167,31 @@
 
                     <!-- 表示名 -->
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="RulesPage_DisplayNameLabel" FontWeight="SemiBold" />
-                        <TextBox x:Uid="RulesPage_DisplayNameTextBox" x:Name="DisplayNameTextBox" />
+                        <TextBlock
+                            x:Name="DisplayNameLabel"
+                            x:Uid="RulesPage_DisplayNameLabel"
+                            FontWeight="SemiBold" />
+                        <TextBox
+                            x:Name="DisplayNameTextBox"
+                            x:Uid="RulesPage_DisplayNameTextBox"
+                            AutomationProperties.LabeledBy="{Binding ElementName=DisplayNameLabel}" />
                     </StackPanel>
 
                     <!-- 実行ファイル -->
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="RulesPage_ExecutablePathLabel" FontWeight="SemiBold" />
+                        <TextBlock
+                            x:Name="ExecutablePathLabel"
+                            x:Uid="RulesPage_ExecutablePathLabel"
+                            FontWeight="SemiBold" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Uid="RulesPage_ExecutablePathTextBox" x:Name="ExePathTextBox" />
+                            <TextBox
+                                x:Name="ExePathTextBox"
+                                x:Uid="RulesPage_ExecutablePathTextBox"
+                                AutomationProperties.LabeledBy="{Binding ElementName=ExecutablePathLabel}" />
                             <Button Grid.Column="1" Click="BrowseExeButtonClick">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon
@@ -180,23 +205,47 @@
                     </StackPanel>
 
                     <!-- リスト方式 / エフェクト -->
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="ListEffectGrid"
+                        ColumnSpacing="16"
+                        RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Spacing="6">
-                            <TextBlock x:Uid="RulesPage_ListModeLabel" FontWeight="SemiBold" />
-                            <ComboBox x:Name="ListModeComboBox" HorizontalAlignment="Stretch" SelectedIndex="1">
+                        <StackPanel x:Name="ListModePanel" Spacing="6">
+                            <TextBlock
+                                x:Name="ListModeLabel"
+                                x:Uid="RulesPage_ListModeLabel"
+                                FontWeight="SemiBold" />
+                            <ComboBox
+                                x:Name="ListModeComboBox"
+                                AutomationProperties.LabeledBy="{Binding ElementName=ListModeLabel}"
+                                HorizontalAlignment="Stretch"
+                                SelectedIndex="1">
                                 <ComboBoxItem x:Uid="RulesPage_ListModeWhitelistItem" />
                                 <ComboBoxItem x:Uid="RulesPage_ListModeBlacklistItem" />
                             </ComboBox>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Spacing="6">
-                            <TextBlock x:Uid="RulesPage_EffectTypeLabel" FontWeight="SemiBold" />
-                            <ComboBox x:Name="EffectTypeComboBox" HorizontalAlignment="Stretch" SelectedIndex="0">
+                        <StackPanel
+                            x:Name="EffectTypePanel"
+                            Grid.Column="1"
+                            Spacing="6">
+                            <TextBlock
+                                x:Name="EffectTypeLabel"
+                                x:Uid="RulesPage_EffectTypeLabel"
+                                FontWeight="SemiBold" />
+                            <ComboBox
+                                x:Name="EffectTypeComboBox"
+                                AutomationProperties.LabeledBy="{Binding ElementName=EffectTypeLabel}"
+                                HorizontalAlignment="Stretch"
+                                SelectedIndex="0">
                                 <ComboBoxItem x:Uid="RulesPage_EffectTypeSolidFillItem" />
                                 <ComboBoxItem x:Uid="RulesPage_EffectTypeBlurItem" />
                                 <ComboBoxItem x:Uid="RulesPage_EffectTypePseudoTransparentItem" />
@@ -205,39 +254,75 @@
                     </Grid>
 
                     <!-- 色 / 不透明度 -->
-                    <Grid ColumnSpacing="16">
+                    <Grid
+                        x:Name="EffectParametersGrid"
+                        ColumnSpacing="16"
+                        RowSpacing="12">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Spacing="6">
-                            <TextBlock x:Uid="RulesPage_FillColorLabel" FontWeight="SemiBold" />
+                        <StackPanel x:Name="FillColorPanel" Spacing="6">
+                            <TextBlock
+                                x:Name="FillColorLabel"
+                                x:Uid="RulesPage_FillColorLabel"
+                                FontWeight="SemiBold" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Border
                                     x:Name="ColorPreview"
                                     Width="40"
                                     Height="32"
-                                    Background="#101010"
+                                    Background="{ThemeResource ControlFillColorDefaultBrush}"
                                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                     BorderThickness="1"
                                     CornerRadius="4" />
                                 <TextBox
                                     x:Name="ColorTextBox"
                                     Width="120"
+                                    AutomationProperties.LabeledBy="{Binding ElementName=FillColorLabel}"
                                     Text="#101010"
                                     TextChanged="ColorTextBoxTextChanged" />
+                                <Button>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon
+                                            FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                            FontSize="14"
+                                            Glyph="&#xE790;" />
+                                        <TextBlock x:Uid="RulesPage_ColorPickerButtonText" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <Flyout Placement="Bottom">
+                                            <ColorPicker
+                                                x:Name="SolidColorPicker"
+                                                Color="#101010"
+                                                ColorChanged="SolidColorPickerColorChanged"
+                                                IsAlphaEnabled="False"
+                                                IsAlphaSliderVisible="False"
+                                                IsAlphaTextInputVisible="False" />
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
                             </StackPanel>
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Spacing="6">
+                        <StackPanel
+                            x:Name="OpacityPanel"
+                            Grid.Column="1"
+                            Spacing="6">
                             <TextBlock
                                 x:Name="OpacityLabel"
                                 x:Uid="RulesPage_OpacityLabel"
                                 FontWeight="SemiBold" />
                             <Slider
                                 x:Name="OpacitySlider"
+                                AutomationProperties.LabeledBy="{Binding ElementName=OpacityLabel}"
                                 Maximum="255"
                                 Minimum="20"
                                 StepFrequency="1"
@@ -245,13 +330,17 @@
                                 ValueChanged="OpacitySliderValueChanged" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Spacing="6">
+                        <StackPanel
+                            x:Name="BlurRadiusPanel"
+                            Grid.Column="2"
+                            Spacing="6">
                             <TextBlock
                                 x:Name="BlurRadiusLabel"
                                 x:Uid="RulesPage_BlurRadiusLabel"
                                 FontWeight="SemiBold" />
                             <Slider
                                 x:Name="BlurRadiusSlider"
+                                AutomationProperties.LabeledBy="{Binding ElementName=BlurRadiusLabel}"
                                 Maximum="128"
                                 Minimum="0"
                                 StepFrequency="1"
@@ -262,9 +351,13 @@
 
                     <!-- 対象モニター -->
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="RulesPage_TargetMonitorsLabel" FontWeight="SemiBold" />
+                        <TextBlock
+                            x:Name="TargetMonitorsLabel"
+                            x:Uid="RulesPage_TargetMonitorsLabel"
+                            FontWeight="SemiBold" />
                         <ListView
                             x:Name="MonitorListView"
+                            AutomationProperties.LabeledBy="{Binding ElementName=TargetMonitorsLabel}"
                             MaxHeight="180"
                             SelectionMode="Multiple">
                             <ListView.ItemTemplate>
@@ -284,15 +377,18 @@
                                                 TextWrapping="WrapWholeWords" />
                                         </StackPanel>
                                         <Border
+                                            Height="22"
                                             Padding="6,2"
+                                            VerticalAlignment="Center"
                                             Background="{ThemeResource AccentFillColorDefaultBrush}"
                                             CornerRadius="4"
                                             Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock
                                                 x:Uid="RulesPage_PrimaryMonitorBadgeText"
+                                                VerticalAlignment="Center"
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
-                                                Foreground="White" />
+                                                Foreground="{ThemeResource TextOnAccentFillColorPrimaryBrush}" />
                                         </Border>
                                     </StackPanel>
                                 </DataTemplate>
@@ -305,13 +401,20 @@
                         <TextBlock
                             x:Uid="RulesPage_ConditionsTitle"
                             FontWeight="SemiBold" />
-                        <Grid ColumnSpacing="16">
+                        <Grid
+                            x:Name="ConditionsGrid"
+                            ColumnSpacing="16"
+                            RowSpacing="12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Spacing="10">
+                            <StackPanel x:Name="ActivationConditionPanel" Spacing="10">
                                 <ToggleSwitch
                                     x:Name="ActivationConditionToggle"
                                     x:Uid="RulesPage_ActivationConditionToggle" />
@@ -356,7 +459,10 @@
                                 </Grid>
                             </StackPanel>
 
-                            <StackPanel Grid.Column="1" Spacing="10">
+                            <StackPanel
+                                x:Name="DeactivationConditionPanel"
+                                Grid.Column="1"
+                                Spacing="10">
                                 <ToggleSwitch
                                     x:Name="DeactivationConditionToggle"
                                     x:Uid="RulesPage_DeactivationConditionToggle" />
@@ -404,7 +510,10 @@
                     </StackPanel>
 
                     <!-- 適用ボタン -->
-                    <StackPanel Orientation="Horizontal" Spacing="12">
+                    <StackPanel
+                        x:Name="RuleActionButtonsPanel"
+                        Orientation="Horizontal"
+                        Spacing="12">
                         <Button Click="ApplyRuleButtonClick" Style="{ThemeResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon
