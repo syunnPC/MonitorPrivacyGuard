@@ -1,0 +1,756 @@
+{
+  "catalog_id": "monitor-privacy-guard-test-catalog",
+  "product": "MonitorPrivacyGuard",
+  "artifact_version": "1.0.0",
+  "generated_on": "2026-04-13",
+  "test_items": [
+    {
+      "test_id": "TC-UNIT-NATIVERECT-001",
+      "category": "Geometry",
+      "component": "MonitorPrivacyGuard.Models.NativeRect",
+      "feature": "Rectangle width/height clamping and intersection",
+      "test_type": "unit",
+      "priority": "P0",
+      "objective": "Ensure rectangle math used by overlap detection returns safe, deterministic results.",
+      "preconditions": [
+        "MonitorPrivacyGuard.Tests project builds successfully."
+      ],
+      "steps": [
+        "Run test methods in NativeRectTests (width/height, empty clamp, intersect, equality).",
+        "Inspect assertions for expected dimensions and empty rectangle handling."
+      ],
+      "expected_result": "All NativeRectTests pass and geometry invariants are preserved.",
+      "automation_feasibility": "high",
+      "current_status": "implemented"
+    },
+    {
+      "test_id": "TC-UNIT-EXEPATH-001",
+      "category": "Rule Matching",
+      "component": "MonitorPrivacyGuard.Services.ExecutablePathComparer",
+      "feature": "Executable path normalization and equality",
+      "test_type": "unit",
+      "priority": "P0",
+      "objective": "Prevent rule duplication/mismatch caused by path casing, trailing separators, or invalid text.",
+      "preconditions": [
+        "MonitorPrivacyGuard.Tests project builds successfully."
+      ],
+      "steps": [
+        "Run ExecutablePathComparerTests.",
+        "Verify same-path comparisons ignore case and trailing separators.",
+        "Verify invalid path input is trimmed and null/whitespace normalizes to empty."
+      ],
+      "expected_result": "Path comparer behavior is stable for matching and deduplication workflows.",
+      "automation_feasibility": "high",
+      "current_status": "implemented"
+    },
+    {
+      "test_id": "TC-UNIT-I18N-001",
+      "category": "Localization",
+      "component": "MonitorPrivacyGuard.Services.LocalizedResources",
+      "feature": "Language tag normalization",
+      "test_type": "unit",
+      "priority": "P1",
+      "objective": "Guarantee unsupported or mixed-case language tags resolve to supported resources safely.",
+      "preconditions": [
+        "MonitorPrivacyGuard.Tests project builds successfully."
+      ],
+      "steps": [
+        "Run LocalizedResourcesTests.",
+        "Confirm en-US variants normalize to English.",
+        "Confirm unknown/null tags fall back to Japanese."
+      ],
+      "expected_result": "Language fallback is deterministic and avoids missing-resource behavior.",
+      "automation_feasibility": "high",
+      "current_status": "implemented"
+    },
+    {
+      "test_id": "TC-INT-CORE-STARTSTOP-001",
+      "category": "Core Overlay Engine",
+      "component": "MonitorPrivacyGuard.Core + NativeProtectionEngine",
+      "feature": "Engine startup/shutdown lifecycle",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Verify core can be started, configured, evaluated, and cleanly stopped without leaking unmanaged resources.",
+      "preconditions": [
+        "MonitorPrivacyGuard.Core.dll is present in app output.",
+        "Windows 11 test host with at least one monitor."
+      ],
+      "steps": [
+        "Launch application and wait for engine start.",
+        "Toggle protection OFF then ON from UI.",
+        "Close application and confirm process exits cleanly."
+      ],
+      "expected_result": "No startup/stop exception is logged and process exits without orphaned helper/core activity.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-CORE-RULE-APPLY-001",
+      "category": "Core Overlay Engine",
+      "component": "NativeProtectionEngine.UpdateConfiguration",
+      "feature": "Rule propagation to native core",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Confirm every enabled rule is transferred to native core with effect and condition parameters.",
+      "preconditions": [
+        "At least two app rules prepared (Blacklist and Whitelist).",
+        "Known monitor IDs available."
+      ],
+      "steps": [
+        "Create rules with different effect types and monitor targets.",
+        "Save settings and trigger evaluation.",
+        "Inspect status/log page for applied rule count and evaluation activity."
+      ],
+      "expected_result": "Native snapshot/log output reflects all enabled rules and configured parameters.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-BLACKLIST-OVERLAY-001",
+      "category": "Core Overlay Engine",
+      "component": "MonitorPrivacyGuard.Core rule evaluator",
+      "feature": "Blacklist mode overlay activation",
+      "test_type": "e2e",
+      "priority": "P0",
+      "objective": "Ensure an app matching blacklist rule is masked when crossing target monitor.",
+      "preconditions": [
+        "Two-monitor setup.",
+        "Test app executable path available.",
+        "Rule configured in Blacklist mode with target monitor selected."
+      ],
+      "steps": [
+        "Launch test app and move window fully outside target monitor.",
+        "Move window partially across target monitor boundary.",
+        "Observe overlay presence and status page entries."
+      ],
+      "expected_result": "Overlay appears only on intersecting area as soon as boundary overlap occurs.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-WHITELIST-OVERLAY-001",
+      "category": "Core Overlay Engine",
+      "component": "MonitorPrivacyGuard.Core rule evaluator",
+      "feature": "Whitelist mode overlay activation",
+      "test_type": "e2e",
+      "priority": "P0",
+      "objective": "Ensure non-listed apps are masked while explicitly listed app is exempt on target monitors.",
+      "preconditions": [
+        "Two executable apps available: one listed, one unlisted.",
+        "Whitelist rule configured with target monitor(s)."
+      ],
+      "steps": [
+        "Run listed app and unlisted app.",
+        "Place both windows across target monitor region.",
+        "Compare overlay behavior for each window."
+      ],
+      "expected_result": "Listed app stays unmasked, unlisted app receives overlay.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-EFFECT-SOLID-001",
+      "category": "Core Overlay Engine",
+      "component": "Overlay renderer",
+      "feature": "Solid color overlay with opacity",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Validate solid fill color and opacity settings are visually and functionally respected.",
+      "preconditions": [
+        "Rule configured with SolidFill effect and known color/opacity."
+      ],
+      "steps": [
+        "Trigger overlay with the configured rule.",
+        "Inspect masked area for expected color tint and transparency.",
+        "Change opacity value and re-evaluate."
+      ],
+      "expected_result": "Overlay color and alpha update according to rule parameters.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-EFFECT-BLUR-001",
+      "category": "Core Overlay Engine",
+      "component": "Overlay renderer",
+      "feature": "Blur effect and radius",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Confirm blur effect is applied and blur radius changes are reflected.",
+      "preconditions": [
+        "Rule configured with Blur effect."
+      ],
+      "steps": [
+        "Activate blur overlay on target monitor.",
+        "Set blur radius to low, medium, and high values.",
+        "Observe clarity reduction level after each update."
+      ],
+      "expected_result": "Blur intensity changes with configured radius and does not crash the renderer.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-RULE-CONDITION-DUPLICATE-001",
+      "category": "Monitor/Rule Logic",
+      "component": "RuleCondition evaluation",
+      "feature": "Duplicate display requirements",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Verify activation/deactivation conditions honoring duplicate display topology flags.",
+      "preconditions": [
+        "Display clone/duplicate mode can be toggled on test machine.",
+        "Rule with RequireDuplicateDisplay or RequireTargetMonitorDuplicated enabled."
+      ],
+      "steps": [
+        "Run with extended desktop mode and trigger evaluation.",
+        "Switch to duplicated display mode and trigger evaluation again.",
+        "Compare rule active state in status snapshot."
+      ],
+      "expected_result": "Rule state changes only when duplicate conditions are met.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-RULE-CONDITION-TIME-001",
+      "category": "Monitor/Rule Logic",
+      "component": "RuleCondition evaluation",
+      "feature": "Time-range activation and deactivation",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure rules respect configured minute-of-day windows for activation and deactivation.",
+      "preconditions": [
+        "Rule has UseTimeRange enabled with known active and inactive windows."
+      ],
+      "steps": [
+        "Set active window including current time and request evaluation.",
+        "Set active window excluding current time and request evaluation.",
+        "Check snapshot and overlay behavior each time."
+      ],
+      "expected_result": "Rule applies only within configured time range boundaries.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-UNIT-CONFIG-DEDUP-001",
+      "category": "Monitor/Rule Logic",
+      "component": "ConfigurationStore.NormalizeConfiguration",
+      "feature": "Duplicate executable rule removal",
+      "test_type": "unit",
+      "priority": "P1",
+      "objective": "Prevent conflicting duplicate rules for the same executable path.",
+      "preconditions": [
+        "Test harness can call ConfigurationStore normalization path."
+      ],
+      "steps": [
+        "Create configuration containing rules with duplicate executable paths (case variants).",
+        "Save and reload configuration.",
+        "Inspect resulting rule list count."
+      ],
+      "expected_result": "Only one rule per normalized executable path remains.",
+      "automation_feasibility": "high",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-MONITOR-IDENTITY-001",
+      "category": "Monitor/Rule Logic",
+      "component": "MonitorDescriptor identity keys",
+      "feature": "Stable monitor identity and mapping",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure monitor naming and identity key matching remain stable across reconnect/reorder events.",
+      "preconditions": [
+        "Machine with multiple monitors and ability to reconnect cable."
+      ],
+      "steps": [
+        "Assign custom monitor display names in settings.",
+        "Disconnect/reconnect one monitor and trigger monitor refresh.",
+        "Verify custom names remain mapped to intended physical display."
+      ],
+      "expected_result": "Monitor mappings persist using identity keys without unintended swaps.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-ELEVATED-LAUNCH-001",
+      "category": "Elevated Helper",
+      "component": "ElevatedOverlayHelperLauncher",
+      "feature": "RunAs helper startup gating",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Start helper only when elevated mode, protection, and enabled rules are all true.",
+      "preconditions": [
+        "Configuration combinations prepared for all gate conditions."
+      ],
+      "steps": [
+        "Apply config with one required condition false and observe helper state.",
+        "Apply config with all required conditions true.",
+        "Observe helper process launch and log messages."
+      ],
+      "expected_result": "Helper starts only for eligible configuration and remains stopped otherwise.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-MANUAL-ELEVATED-UAC-CANCEL-001",
+      "category": "Elevated Helper",
+      "component": "ElevatedOverlayHelperLauncher",
+      "feature": "UAC cancel handling",
+      "test_type": "manual",
+      "priority": "P1",
+      "objective": "Verify UAC cancellation does not crash app and logs clear warning.",
+      "preconditions": [
+        "Run app in standard user context.",
+        "Elevated helper mode enabled in settings."
+      ],
+      "steps": [
+        "Trigger helper launch.",
+        "When UAC prompt appears, click Cancel.",
+        "Inspect log page for cancellation warning."
+      ],
+      "expected_result": "Main app continues running; helper is not active; warning is recorded.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-ELEVATED-SNAPSHOT-001",
+      "category": "Elevated Helper",
+      "component": "ElevatedOverlaySnapshotStore",
+      "feature": "Snapshot save/load and max-age filtering",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure elevated helper snapshots are persisted atomically and stale snapshots are ignored.",
+      "preconditions": [
+        "Elevated helper can run and produce snapshot data."
+      ],
+      "steps": [
+        "Start helper and produce active overlay snapshot.",
+        "Load snapshot immediately from main process.",
+        "Wait beyond max-age and load again."
+      ],
+      "expected_result": "Fresh snapshot loads successfully; stale snapshot is ignored (null/empty).",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-ELEVATED-PARENT-EXIT-001",
+      "category": "Elevated Helper",
+      "component": "ElevatedOverlayHelperHost",
+      "feature": "Parent-process and shutdown-event termination",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Ensure helper exits when parent exits or shutdown event is signaled.",
+      "preconditions": [
+        "Helper launched with valid parent pid and shutdown event argument."
+      ],
+      "steps": [
+        "Start helper and confirm it is running.",
+        "Signal shutdown event or terminate parent process.",
+        "Observe helper process exit and snapshot deletion."
+      ],
+      "expected_result": "Helper exits promptly and cleans up snapshot artifacts.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-TRAY-SHOW-HIDE-001",
+      "category": "Tray Interactions",
+      "component": "NotificationAreaService + MainWindow",
+      "feature": "Tray restore and minimize behavior",
+      "test_type": "e2e",
+      "priority": "P0",
+      "objective": "Confirm app can hide to tray and restore from tray reliably.",
+      "preconditions": [
+        "App running with tray icon visible."
+      ],
+      "steps": [
+        "Minimize to tray using close/minimize workflow.",
+        "Double-click tray icon or choose Show.",
+        "Repeat cycle multiple times."
+      ],
+      "expected_result": "Window reliably hides/restores and never creates duplicate main windows.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-TRAY-TOGGLE-PROTECTION-001",
+      "category": "Tray Interactions",
+      "component": "NotificationAreaService",
+      "feature": "Toggle protection command",
+      "test_type": "e2e",
+      "priority": "P0",
+      "objective": "Verify tray menu can toggle protection state and persist setting.",
+      "preconditions": [
+        "At least one active rule exists."
+      ],
+      "steps": [
+        "Open tray context menu and click protection toggle.",
+        "Observe main window indicator/status if visible.",
+        "Restart app and verify persisted state."
+      ],
+      "expected_result": "Protection state changes immediately and remains after restart.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-TRAY-RULE-TOGGLE-001",
+      "category": "Tray Interactions",
+      "component": "NotificationAreaService",
+      "feature": "Per-rule enable/disable from tray",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Ensure tray rule menu updates enabled flags and triggers config reapply.",
+      "preconditions": [
+        "At least two rules configured with unique display names."
+      ],
+      "steps": [
+        "Open tray rule submenu and toggle one rule off.",
+        "Trigger rule scenario and verify overlay for toggled rule is inactive.",
+        "Toggle back on and re-verify."
+      ],
+      "expected_result": "Selected rule enable state changes correctly and affects runtime behavior.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-TRAY-EXIT-001",
+      "category": "Tray Interactions",
+      "component": "NotificationAreaService + MainWindow",
+      "feature": "Exit command",
+      "test_type": "e2e",
+      "priority": "P0",
+      "objective": "Verify tray Exit shuts down app cleanly and releases single-instance lock.",
+      "preconditions": [
+        "App is running and minimized to tray."
+      ],
+      "steps": [
+        "Invoke Exit from tray menu.",
+        "Confirm process exits.",
+        "Launch app again immediately."
+      ],
+      "expected_result": "App exits without residue and can be restarted without lock contention.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-CONFIG-SAVELOAD-001",
+      "category": "Persistence",
+      "component": "ConfigurationStore",
+      "feature": "Atomic settings save/load",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Ensure settings are saved atomically and reloaded exactly after restart.",
+      "preconditions": [
+        "Writable LocalAppData profile."
+      ],
+      "steps": [
+        "Change multiple settings (rules/theme/startup).",
+        "Save and close app.",
+        "Relaunch app and inspect loaded configuration."
+      ],
+      "expected_result": "All changed settings persist with no partial write corruption.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-CONFIG-BROKEN-BACKUP-001",
+      "category": "Persistence",
+      "component": "ConfigurationStore",
+      "feature": "Broken settings file backup and fallback",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Verify corrupted settings are backed up and app falls back to defaults safely.",
+      "preconditions": [
+        "Access to settings.json in LocalAppData\\MonitorPrivacyGuard."
+      ],
+      "steps": [
+        "Write invalid JSON into settings.json.",
+        "Launch app.",
+        "Check for created .broken- timestamp backup and default config load."
+      ],
+      "expected_result": "App does not crash; broken file backup exists; defaults are applied.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-LOG-JSONL-001",
+      "category": "Persistence",
+      "component": "GuardLogService",
+      "feature": "JSONL logging and reload",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure logs are append-only JSON Lines and can be reloaded on startup.",
+      "preconditions": [
+        "Writable guard.log.jsonl path."
+      ],
+      "steps": [
+        "Perform actions generating info/warning/error logs.",
+        "Close and relaunch app.",
+        "Verify previous logs are visible and parseable."
+      ],
+      "expected_result": "Log file remains valid JSONL and entries are rehydrated in reverse chronological order.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-LOG-CORRUPT-LINE-001",
+      "category": "Persistence",
+      "component": "GuardLogService",
+      "feature": "Corrupt log record tolerance",
+      "test_type": "integration",
+      "priority": "P2",
+      "objective": "Verify service skips corrupted JSONL lines while keeping valid history.",
+      "preconditions": [
+        "Existing log file with mixed valid and invalid lines."
+      ],
+      "steps": [
+        "Inject one malformed JSON line into guard.log.jsonl.",
+        "Start app and open log page.",
+        "Confirm valid entries still load and warning about skipped records appears."
+      ],
+      "expected_result": "Corrupted records are skipped without crash; valid records remain visible.",
+      "automation_feasibility": "high",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-SETTINGS-LANGUAGE-001",
+      "category": "Localization/Theme/Settings",
+      "component": "LocalizedResources + MainWindow",
+      "feature": "Runtime UI language switch",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Ensure switching UI language updates visible labels and app title.",
+      "preconditions": [
+        "App running with settings page accessible."
+      ],
+      "steps": [
+        "Change language from Japanese to English in settings.",
+        "Navigate across pages and inspect labels/title.",
+        "Restart app and verify language persistence."
+      ],
+      "expected_result": "UI texts reflect selected language immediately and after restart.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-SETTINGS-THEME-001",
+      "category": "Localization/Theme/Settings",
+      "component": "MainWindow.ApplyTheme",
+      "feature": "Theme mode application",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Verify System/Dark/Light theme selections are applied and persisted.",
+      "preconditions": [
+        "App running on Windows 11 with visible window."
+      ],
+      "steps": [
+        "Switch theme to Dark then Light then System.",
+        "Observe immediate UI theme changes.",
+        "Restart and confirm selected mode persists."
+      ],
+      "expected_result": "Requested theme mode is applied correctly and survives restart.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-E2E-SETTINGS-CLOSE-BEHAVIOR-001",
+      "category": "Localization/Theme/Settings",
+      "component": "MainWindow close workflow",
+      "feature": "Close button behavior options",
+      "test_type": "e2e",
+      "priority": "P1",
+      "objective": "Validate Ask/MinimizeToTray/ExitApplication behaviors including remembered choice.",
+      "preconditions": [
+        "CloseButtonBehavior initially set to Ask."
+      ],
+      "steps": [
+        "Click window close and choose Minimize with remember option.",
+        "Relaunch and close again.",
+        "Repeat for ExitApplication remembered path."
+      ],
+      "expected_result": "Remembered behavior is respected and persisted across launches.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-STARTUP-REG-ENABLE-001",
+      "category": "Startup Registration",
+      "component": "StartupRegistrationService",
+      "feature": "Registry entry create/update",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure enabling StartWithWindows writes correct HKCU Run command with optional --minimized.",
+      "preconditions": [
+        "User profile can write HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run."
+      ],
+      "steps": [
+        "Enable StartWithWindows and StartMinimized in settings.",
+        "Save settings.",
+        "Read registry value MonitorPrivacyGuard from HKCU Run."
+      ],
+      "expected_result": "Registry command points to app path and includes --minimized when configured.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-STARTUP-REG-DISABLE-001",
+      "category": "Startup Registration",
+      "component": "StartupRegistrationService",
+      "feature": "Registry entry removal",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure disabling StartWithWindows removes HKCU Run entry.",
+      "preconditions": [
+        "MonitorPrivacyGuard Run value already present."
+      ],
+      "steps": [
+        "Disable StartWithWindows and save settings.",
+        "Inspect HKCU Run key.",
+        "Verify value absence."
+      ],
+      "expected_result": "MonitorPrivacyGuard startup value is deleted without exception.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-BUILD-SOLUTION-001",
+      "category": "Build/Publish",
+      "component": "MonitorPrivacyGuard.slnx",
+      "feature": "Solution build",
+      "test_type": "integration",
+      "priority": "P0",
+      "objective": "Verify full solution builds in Debug and Release for supported platform(s).",
+      "preconditions": [
+        "Visual Studio build tools and .NET SDK installed."
+      ],
+      "steps": [
+        "Run msbuild for solution configuration Debug|x64.",
+        "Run msbuild for solution configuration Release|x64.",
+        "Confirm both managed and native outputs are produced."
+      ],
+      "expected_result": "Build succeeds with no errors; MonitorPrivacyGuard.Core.dll is copied to app output.",
+      "automation_feasibility": "high",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-INT-PUBLISH-SINGLEFILE-001",
+      "category": "Build/Publish",
+      "component": "MonitorPrivacyGuard.csproj publish targets",
+      "feature": "Single-file publish includes native core",
+      "test_type": "integration",
+      "priority": "P1",
+      "objective": "Ensure publish pipeline bundles or copies MonitorPrivacyGuard.Core.dll correctly.",
+      "preconditions": [
+        "Publish profile for win-x64 available."
+      ],
+      "steps": [
+        "Run dotnet publish with single-file enabled.",
+        "Inspect publish directory contents.",
+        "Launch published executable and verify engine startup."
+      ],
+      "expected_result": "Published app starts successfully and native core interop works.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-NF-PERF-EVAL-LATENCY-001",
+      "category": "Performance",
+      "component": "MonitorPrivacyGuard.Core evaluator",
+      "feature": "Evaluation latency under load",
+      "test_type": "nonfunctional",
+      "priority": "P1",
+      "objective": "Measure evaluation responsiveness with many windows/rules and verify acceptable UI impact.",
+      "preconditions": [
+        "Load profile prepared (>=50 windows, >=100 rules).",
+        "Performance measurement tooling available."
+      ],
+      "steps": [
+        "Apply load profile and keep tracking interval at 250ms.",
+        "Record evaluation cycle time and UI responsiveness for 5 minutes.",
+        "Repeat with tighter interval (e.g., 100ms)."
+      ],
+      "expected_result": "Evaluation remains stable without major UI freeze or runaway CPU.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-NF-RELIABILITY-LONGRUN-001",
+      "category": "Reliability",
+      "component": "Main app + helper + core",
+      "feature": "Long-duration stability",
+      "test_type": "nonfunctional",
+      "priority": "P1",
+      "objective": "Detect crashes, deadlocks, or resource leaks during extended operation.",
+      "preconditions": [
+        "Automated scenario can run continuously for 24 hours."
+      ],
+      "steps": [
+        "Run app with realistic rules and periodic window movement workload.",
+        "Toggle protection and tray operations periodically.",
+        "Collect crash.log, guard logs, and process memory trend."
+      ],
+      "expected_result": "No unhandled crash; memory/handle growth remains bounded.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-NF-PRIVACY-LOGGING-001",
+      "category": "Privacy",
+      "component": "GuardLogService + snapshot outputs",
+      "feature": "Sensitive data minimization",
+      "test_type": "nonfunctional",
+      "priority": "P0",
+      "objective": "Ensure logs/snapshots do not include secrets beyond required diagnostics (e.g., no keystrokes/content capture).",
+      "preconditions": [
+        "Representative app usage generating logs available."
+      ],
+      "steps": [
+        "Generate normal and error logs while using multiple target apps.",
+        "Inspect guard.log.jsonl and elevated snapshot files.",
+        "Verify only metadata fields (window title/path/ids) are persisted."
+      ],
+      "expected_result": "No unexpected sensitive payloads are logged or persisted.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-NF-SECURITY-INTEGRITY-001",
+      "category": "Security",
+      "component": "NativeIntegrityFilter + elevated split architecture",
+      "feature": "Integrity boundary behavior",
+      "test_type": "nonfunctional",
+      "priority": "P0",
+      "objective": "Validate medium process does not directly manipulate high-integrity windows and uses helper path instead.",
+      "preconditions": [
+        "At least one high-integrity target process available.",
+        "RunElevatedForHighIntegrityTargets toggle accessible."
+      ],
+      "steps": [
+        "Run app without elevated helper and evaluate high-integrity target.",
+        "Enable elevated helper and re-evaluate.",
+        "Check status/logs for separation between medium and high-integrity handling."
+      ],
+      "expected_result": "High-integrity handling only succeeds through helper pathway; no privilege escalation errors/crashes.",
+      "automation_feasibility": "low",
+      "current_status": "planned"
+    },
+    {
+      "test_id": "TC-NF-SECURITY-SINGLEINSTANCE-001",
+      "category": "Security",
+      "component": "App main-instance mutex/event",
+      "feature": "Single-instance activation signaling",
+      "test_type": "nonfunctional",
+      "priority": "P1",
+      "objective": "Ensure second launch cannot spawn duplicate active instance and only signals main window activation.",
+      "preconditions": [
+        "Primary instance running."
+      ],
+      "steps": [
+        "Launch second instance repeatedly in short interval.",
+        "Observe process list and main window behavior.",
+        "Confirm only one long-lived process remains."
+      ],
+      "expected_result": "Second launches exit quickly and activate existing window without race-induced duplicate instance.",
+      "automation_feasibility": "medium",
+      "current_status": "planned"
+    }
+  ]
+}

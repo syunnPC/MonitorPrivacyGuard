@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest" Version="4.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\MonitorPrivacyGuard\Models\NativeRect.cs" Link="Source\Models\NativeRect.cs" />
+    <Compile Include="..\MonitorPrivacyGuard\Services\ExecutablePathComparer.cs" Link="Source\Services\ExecutablePathComparer.cs" />
+    <Compile Include="..\MonitorPrivacyGuard\Services\LocalizedResources.cs" Link="Source\Services\LocalizedResources.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+  </ItemGroup>
+
+</Project>

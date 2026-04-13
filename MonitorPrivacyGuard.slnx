@@ -4,11 +4,8 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="MonitorPrivacyGuard.Core/MonitorPrivacyGuard.Core.vcxproj" Id="803fd15f-30e0-4178-a106-6107e5530f84">
-    <Platform Solution="*|ARM64" Project="ARM64" />
-    <Platform Solution="*|x64" Project="x64" />
-    <Platform Solution="*|x86" Project="Win32" />
-  </Project>
+  <Project Path="MonitorPrivacyGuard.Core/MonitorPrivacyGuard.Core.vcxproj" Id="803fd15f-30e0-4178-a106-6107e5530f84" />
+  <Project Path="MonitorPrivacyGuard.Tests/MonitorPrivacyGuard.Tests.csproj" />
   <Project Path="MonitorPrivacyGuard/MonitorPrivacyGuard.csproj">
     <Platform Solution="*|ARM64" Project="ARM64" />
     <Platform Solution="*|x64" Project="x64" />
