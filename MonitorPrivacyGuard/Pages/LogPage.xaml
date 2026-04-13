@@ -35,7 +35,7 @@
                         x:Name="LevelFilterComboBox"
                         MinWidth="120"
                         SelectedIndex="0"
-                        SelectionChanged="LevelFilterComboBox_SelectionChanged">
+                        SelectionChanged="LevelFilterComboBoxSelectionChanged">
                         <ComboBoxItem x:Uid="LogPage_LevelFilterAllItem" />
                         <ComboBoxItem x:Uid="LogPage_LevelFilterTraceItem" />
                         <ComboBoxItem x:Uid="LogPage_LevelFilterInfoItem" />
@@ -51,12 +51,12 @@
                         x:Name="ModuleFilterComboBox"
                         MinWidth="140"
                         SelectedIndex="0"
-                        SelectionChanged="ModuleFilterComboBox_SelectionChanged">
+                        SelectionChanged="ModuleFilterComboBoxSelectionChanged">
                         <ComboBoxItem x:Uid="LogPage_ModuleFilterAllItem" />
                     </ComboBox>
                 </StackPanel>
 
-                <Button Click="ClearLogButton_Click" VerticalAlignment="Center">
+                <Button Click="ClearLogButtonClick" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -117,3 +117,4 @@
         </ListView>
     </Grid>
 </Page>
+

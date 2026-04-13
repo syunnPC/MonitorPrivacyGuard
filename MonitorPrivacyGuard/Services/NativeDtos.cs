@@ -24,11 +24,23 @@ internal sealed class NativeMonitorDto
 
     public string? DeviceName { get; set; }
 
+    public string? WindowsDisplayNumber { get; set; }
+
+    public string? RawDeviceName { get; set; }
+
+    public string? DeviceInterfaceName { get; set; }
+
+    public string? DeviceInstanceId { get; set; }
+
+    public string? EdidSerial { get; set; }
+
     public NativeRect Bounds { get; set; }
 
     public NativeRect WorkArea { get; set; }
 
     public bool IsPrimary { get; set; }
+
+    public bool IsConnected { get; set; } = true;
 
     public int TopologyGeneration { get; set; }
 }

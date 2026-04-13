@@ -38,6 +38,7 @@ public sealed partial class MainWindow : Window
 
         _engine = new NativeProtectionEngine(_log, NativeIntegrityFilter.MediumOrLower);
         _elevatedOverlayHelperLauncher = new ElevatedOverlayHelperLauncher(_log);
+        _engine.AdditionalSnapshotProvider = _elevatedOverlayHelperLauncher.GetLatestSnapshot;
         _notificationAreaService = new NotificationAreaService();
 
         _hwnd = WindowNative.GetWindowHandle(this);
@@ -47,7 +48,7 @@ public sealed partial class MainWindow : Window
         _appWindow = AppWindow.GetFromWindowId(windowId);
         _appWindow.Title = LocalizedResources.GetString("App.DisplayName");
         _appWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
-        _appWindow.Closing += AppWindow_Closing;
+        _appWindow.Closing += AppWindowClosing;
         ApplyTheme(configuration.ThemeMode);
         ShouldStartMinimized = configuration.StartMinimized ||
             HasStartMinimizedArgument(launchArguments);
@@ -58,7 +59,7 @@ public sealed partial class MainWindow : Window
 
         // サービスロケータへ登録
         ServiceLocator.Initialize(_log, _configurationStore, _engine, configuration);
-        ServiceLocator.ConfigurationChanged += ServiceLocator_ConfigurationChanged;
+        ServiceLocator.ConfigurationChanged += ServiceLocatorConfigurationChanged;
 
         // 通知領域イベント
         _notificationAreaService.ShowRequested += (_, _) => ShowFromTray();
@@ -68,7 +69,7 @@ public sealed partial class MainWindow : Window
         _notificationAreaService.SetConfiguration(configuration);
 
         // スナップショット更新で保護状態インジケータを反映
-        _engine.SnapshotUpdated += Engine_SnapshotUpdated;
+        _engine.SnapshotUpdated += EngineSnapshotUpdated;
 
         // エンジン開始
         _engine.Start(configuration);
@@ -94,7 +95,7 @@ public sealed partial class MainWindow : Window
         ShowFromTray();
     }
 
-    private void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    private void NavViewItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
         if (args.IsSettingsInvoked)
         {
@@ -125,7 +126,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void Engine_SnapshotUpdated(object? sender, EngineSnapshot snapshot)
+    private void EngineSnapshotUpdated(object? sender, EngineSnapshot snapshot)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -160,7 +161,7 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+    private void AppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (_allowClose)
         {
@@ -220,7 +221,7 @@ public sealed partial class MainWindow : Window
         });
     }
 
-    private void ServiceLocator_ConfigurationChanged(object? sender, EventArgs e)
+    private void ServiceLocatorConfigurationChanged(object? sender, EventArgs e)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -303,7 +304,7 @@ public sealed partial class MainWindow : Window
     private void PrepareForExit()
     {
         _allowClose = true;
-        ServiceLocator.ConfigurationChanged -= ServiceLocator_ConfigurationChanged;
+        ServiceLocator.ConfigurationChanged -= ServiceLocatorConfigurationChanged;
         _configurationStore.Save(ServiceLocator.Configuration);
         _engine.Dispose();
         _elevatedOverlayHelperLauncher.Dispose();
@@ -339,3 +340,4 @@ public sealed partial class MainWindow : Window
             .Any(argument => string.Equals(argument, StartupRegistrationService.StartMinimizedArgument, StringComparison.OrdinalIgnoreCase));
     }
 }
+

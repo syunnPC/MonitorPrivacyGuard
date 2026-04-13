@@ -71,7 +71,7 @@
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="False"
             PaneDisplayMode="Left"
-            ItemInvoked="NavView_ItemInvoked"
+            ItemInvoked="NavViewItemInvoked"
             OpenPaneLength="220">
 
             <NavigationView.MenuItems>
@@ -117,3 +117,4 @@
         </NavigationView>
     </Grid>
 </Window>
+

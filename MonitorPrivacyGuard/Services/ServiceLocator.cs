@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using MonitorPrivacyGuard.Models;
 
 namespace MonitorPrivacyGuard.Services;
@@ -45,6 +47,64 @@ public static class ServiceLocator
     public static void SaveAndApplyConfiguration()
     {
         PersistConfiguration(applyToEngine: true);
+    }
+
+    public static IReadOnlyList<MonitorDescriptor> GetMonitors()
+    {
+        return Engine.GetMonitors()
+            .Select(ApplyMonitorDisplayName)
+            .ToList();
+    }
+
+    public static void SetMonitorDisplayName(MonitorDescriptor monitor, string displayName)
+    {
+        Configuration.MonitorNames ??= [];
+        string trimmedDisplayName = displayName.Trim();
+        RemoveMonitorNameMappings(monitor.IdentityKeys);
+
+        if (!string.IsNullOrWhiteSpace(trimmedDisplayName) &&
+            !string.Equals(trimmedDisplayName, monitor.NativeDeviceName, StringComparison.OrdinalIgnoreCase))
+        {
+            Configuration.MonitorNames.Add(new MonitorNameMapping
+            {
+                MonitorId = monitor.MonitorId,
+                DisplayName = trimmedDisplayName
+            });
+        }
+
+        SaveConfiguration();
+    }
+
+    private static MonitorDescriptor ApplyMonitorDisplayName(MonitorDescriptor monitor)
+    {
+        MonitorNameMapping? mapping = FindMonitorNameMapping(monitor.IdentityKeys);
+        return mapping is null ? monitor : monitor with { DeviceName = mapping.DisplayName };
+    }
+
+    private static MonitorNameMapping? FindMonitorNameMapping(IEnumerable<string> identityKeys)
+    {
+        Configuration.MonitorNames ??= [];
+        HashSet<string> normalizedKeys = identityKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        return Configuration.MonitorNames.FirstOrDefault(mapping =>
+            !string.IsNullOrWhiteSpace(mapping.MonitorId) &&
+            normalizedKeys.Contains(mapping.MonitorId.Trim()));
+    }
+
+    private static void RemoveMonitorNameMappings(IEnumerable<string> identityKeys)
+    {
+        Configuration.MonitorNames ??= [];
+        HashSet<string> normalizedKeys = identityKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        Configuration.MonitorNames.RemoveAll(mapping =>
+            string.IsNullOrWhiteSpace(mapping.MonitorId) ||
+            normalizedKeys.Contains(mapping.MonitorId.Trim()));
     }
 
     private static void PersistConfiguration(bool applyToEngine)

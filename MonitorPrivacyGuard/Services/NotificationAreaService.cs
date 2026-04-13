@@ -325,13 +325,13 @@ public sealed class NotificationAreaService : IDisposable
     private void AddIcon()
     {
         NotifyIconData data = CreateIconData();
-        if (!Shell_NotifyIcon(NimAdd, ref data))
+        if (!ShellNotifyIcon(NimAdd, ref data))
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to add notification area icon.");
         }
 
         data.VersionOrTimeout = NotifyIconVersion4;
-        _isNotifyIconVersion4Enabled = Shell_NotifyIcon(NimSetVersion, ref data);
+        _isNotifyIconVersion4Enabled = ShellNotifyIcon(NimSetVersion, ref data);
     }
 
     private void ModifyIcon()
@@ -342,19 +342,19 @@ public sealed class NotificationAreaService : IDisposable
         }
 
         NotifyIconData data = CreateIconData();
-        _ = Shell_NotifyIcon(NimModify, ref data);
+        _ = ShellNotifyIcon(NimModify, ref data);
     }
 
     private void DeleteIcon()
     {
         NotifyIconData data = CreateIconData();
-        _ = Shell_NotifyIcon(NimDelete, ref data);
+        _ = ShellNotifyIcon(NimDelete, ref data);
     }
 
     private void ReturnFocusToNotificationArea()
     {
         NotifyIconData data = CreateIconData();
-        _ = Shell_NotifyIcon(NimSetFocus, ref data);
+        _ = ShellNotifyIcon(NimSetFocus, ref data);
     }
 
     private NotifyIconData CreateIconData()
@@ -547,9 +547,9 @@ public sealed class NotificationAreaService : IDisposable
         pixels[offset + 3] = alpha;
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("shell32.dll", EntryPoint = "Shell_NotifyIcon", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool Shell_NotifyIcon(int message, ref NotifyIconData data);
+    private static extern bool ShellNotifyIcon(int message, ref NotifyIconData data);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern IntPtr LoadIcon(IntPtr instance, IntPtr iconName);
@@ -677,3 +677,4 @@ public sealed class NotificationAreaService : IDisposable
 
     private sealed record TrayRuleItem(string RuleId, string DisplayName, bool IsEnabled);
 }
+

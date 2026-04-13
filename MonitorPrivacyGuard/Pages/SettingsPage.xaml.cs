@@ -9,7 +9,10 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class SettingsPage : Page
 {
-    private static readonly int[] TrackingIntervals = [100, 150, 250, 500, 1000];
+    private const double TrackingTickRateMin = 0.5;
+    private const double TrackingTickRateMax = 100.0;
+    private const int TrackingIntervalMinMs = 10;
+    private const int TrackingIntervalMaxMs = 2000;
 
     private bool _isLoading;
 
@@ -36,7 +39,7 @@ public sealed partial class SettingsPage : Page
             };
             ThemeModeComboBox.SelectedIndex = GetThemeModeIndex(ServiceLocator.Configuration.ThemeMode);
             LanguageComboBox.SelectedIndex = GetLanguageIndex(ServiceLocator.Configuration.UiLanguageTag);
-            TrackingSpeedComboBox.SelectedIndex = GetTrackingSpeedIndex(ServiceLocator.Configuration.TrackingIntervalMs);
+            TrackingTickRateNumberBox.Value = GetTrackingTickRate(ServiceLocator.Configuration.TrackingIntervalMs);
         }
         finally
         {
@@ -44,8 +47,10 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void StartupToggle_Toggled(object sender, RoutedEventArgs e)
+    private void StartupToggleToggled(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -58,8 +63,10 @@ public sealed partial class SettingsPage : Page
         ShowInfoBar("Settings.Info.SavedMessage");
     }
 
-    private void RunElevatedToggle_Toggled(object sender, RoutedEventArgs e)
+    private void RunElevatedToggleToggled(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -71,8 +78,10 @@ public sealed partial class SettingsPage : Page
         ShowInfoBar("Settings.Info.SavedMessage");
     }
 
-    private void CloseBehaviorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void CloseBehaviorComboBoxSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -89,8 +98,10 @@ public sealed partial class SettingsPage : Page
         ShowInfoBar("Settings.Info.SavedMessage");
     }
 
-    private void ThemeModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeModeComboBoxSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -108,8 +119,10 @@ public sealed partial class SettingsPage : Page
         ShowInfoBar("Settings.Info.ThemeChangedMessage");
     }
 
-    private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LanguageComboBoxSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -131,15 +144,16 @@ public sealed partial class SettingsPage : Page
         ShowInfoBar("Settings.Info.LanguageChangedMessage", InfoBarSeverity.Informational);
     }
 
-    private void TrackingSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void TrackingTickRateNumberBoxValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
-        if (_isLoading)
+        _ = sender;
+        if (_isLoading || double.IsNaN(args.NewValue))
         {
             return;
         }
 
-        int index = Math.Clamp(TrackingSpeedComboBox.SelectedIndex, 0, TrackingIntervals.Length - 1);
-        int trackingInterval = TrackingIntervals[index];
+        double tickRate = Math.Clamp(args.NewValue, TrackingTickRateMin, TrackingTickRateMax);
+        int trackingInterval = Math.Clamp((int)Math.Round(1000.0 / tickRate), TrackingIntervalMinMs, TrackingIntervalMaxMs);
         if (ServiceLocator.Configuration.TrackingIntervalMs == trackingInterval)
         {
             return;
@@ -196,20 +210,10 @@ public sealed partial class SettingsPage : Page
             : LocalizedResources.JapaneseLanguageTag;
     }
 
-    private static int GetTrackingSpeedIndex(int trackingIntervalMs)
+    private static double GetTrackingTickRate(int trackingIntervalMs)
     {
-        int bestIndex = 0;
-        int bestDistance = int.MaxValue;
-        for (int index = 0; index < TrackingIntervals.Length; index++)
-        {
-            int distance = Math.Abs(TrackingIntervals[index] - trackingIntervalMs);
-            if (distance < bestDistance)
-            {
-                bestDistance = distance;
-                bestIndex = index;
-            }
-        }
-
-        return bestIndex;
+        int clampedInterval = Math.Clamp(trackingIntervalMs, TrackingIntervalMinMs, TrackingIntervalMaxMs);
+        return Math.Round(1000.0 / clampedInterval, 2);
     }
 }
+

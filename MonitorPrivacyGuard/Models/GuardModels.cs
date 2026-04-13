@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MonitorPrivacyGuard.Services;
 
 namespace MonitorPrivacyGuard.Models;
@@ -22,7 +23,16 @@ public sealed class GuardConfiguration
 
     public int TrackingIntervalMs { get; set; } = 250;
 
+    public List<MonitorNameMapping> MonitorNames { get; set; } = [];
+
     public List<AppRule> Rules { get; set; } = [];
+}
+
+public sealed class MonitorNameMapping
+{
+    public string MonitorId { get; set; } = string.Empty;
+
+    public string DisplayName { get; set; } = string.Empty;
 }
 
 public sealed class AppRule
@@ -42,6 +52,10 @@ public sealed class AppRule
     public EffectParameters EffectParameters { get; set; } = new();
 
     public bool Enabled { get; set; } = true;
+
+    public RuleCondition ActivationCondition { get; set; } = new();
+
+    public RuleCondition DeactivationCondition { get; set; } = new();
 
     public string RuleSummary
     {
@@ -63,6 +77,21 @@ public sealed class AppRule
     }
 }
 
+public sealed class RuleCondition
+{
+    public bool Enabled { get; set; }
+
+    public int MinMonitorCount { get; set; }
+
+    public int MaxMonitorCount { get; set; }
+
+    public bool UseTimeRange { get; set; }
+
+    public int StartMinuteOfDay { get; set; }
+
+    public int EndMinuteOfDay { get; set; }
+}
+
 public sealed class EffectParameters
 {
     public string SolidColor { get; set; } = "#101010";
@@ -75,12 +104,83 @@ public sealed class EffectParameters
 public sealed record MonitorDescriptor(
     string MonitorId,
     string DeviceName,
+    string NativeDeviceName,
+    string WindowsDisplayNumber,
+    string RawDeviceName,
+    string DeviceInterfaceName,
+    string DeviceInstanceId,
+    string EdidSerial,
     NativeRect Bounds,
     NativeRect WorkArea,
     bool IsPrimary,
+    bool IsConnected,
     int TopologyGeneration)
 {
-    public string DisplayText => $"{DeviceName} {Bounds.Width}x{Bounds.Height} @ {Bounds.Left},{Bounds.Top}";
+    public string DisplayText
+    {
+        get
+        {
+            string location = IsConnected
+                ? $"{Bounds.Width}x{Bounds.Height} @ {Bounds.Left},{Bounds.Top}"
+                : LocalizedResources.GetString("Monitors.Disconnected");
+            string displayNumber = string.IsNullOrWhiteSpace(WindowsDisplayNumber)
+                ? string.Empty
+                : LocalizedResources.Format("Monitors.WindowsDisplayNumberFormat", WindowsDisplayNumber);
+            return string.IsNullOrWhiteSpace(displayNumber)
+                ? $"{DeviceName} - {location}"
+                : $"{DeviceName} - {displayNumber}, {location}";
+        }
+    }
+
+    public string IdentityText
+    {
+        get
+        {
+            List<string> parts = [];
+            if (!string.IsNullOrWhiteSpace(DeviceInstanceId))
+            {
+                parts.Add($"Instance: {DeviceInstanceId}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(EdidSerial))
+            {
+                parts.Add($"EDID: {EdidSerial}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(DeviceInterfaceName))
+            {
+                parts.Add($"Interface: {DeviceInterfaceName}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(RawDeviceName))
+            {
+                parts.Add($"GDI: {RawDeviceName}");
+            }
+
+            return parts.Count == 0 ? MonitorId : string.Join(Environment.NewLine, parts);
+        }
+    }
+
+    public IReadOnlyList<string> IdentityKeys
+    {
+        get
+        {
+            string[] candidates =
+            [
+                MonitorId,
+                WindowsDisplayNumber,
+                RawDeviceName,
+                DeviceInterfaceName,
+                DeviceInstanceId,
+                EdidSerial
+            ];
+
+            return candidates
+                .Where(candidate => !string.IsNullOrWhiteSpace(candidate))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
 }
 
 public sealed record RunningWindowInfo(

@@ -18,6 +18,8 @@ public sealed partial class RulesPage : Page
     private const byte DefaultOpacity = 230;
     private const int DefaultBlurRadius = 24;
     private const int MaxBlurRadius = 128;
+    private const int MaxConditionMonitorCount = 64;
+    private const int MinutesPerDay = 24 * 60;
 
     public RulesPage()
     {
@@ -34,21 +36,27 @@ public sealed partial class RulesPage : Page
         RefreshRunningApps();
     }
 
-    private void RulesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void RulesListViewSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (RulesListView.SelectedItem is AppRule rule)
         {
             LoadRuleIntoEditor(rule);
         }
     }
 
-    private void NewRuleButton_Click(object sender, RoutedEventArgs e)
+    private void NewRuleButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         ResetEditor();
     }
 
-    private void DeleteRuleButton_Click(object sender, RoutedEventArgs e)
+    private void DeleteRuleButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (RulesListView.SelectedItem is not AppRule selectedRule)
         {
             return;
@@ -60,13 +68,17 @@ public sealed partial class RulesPage : Page
         ServiceLocator.SaveAndApplyConfiguration();
     }
 
-    private void RefreshRunningAppsButton_Click(object sender, RoutedEventArgs e)
+    private void RefreshRunningAppsButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         RefreshRunningApps();
     }
 
-    private void UseRunningAppButton_Click(object sender, RoutedEventArgs e)
+    private void UseRunningAppButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (RunningAppsComboBox.SelectedItem is RunningWindowInfo window)
         {
             DisplayNameTextBox.Text = window.DisplayName;
@@ -74,8 +86,10 @@ public sealed partial class RulesPage : Page
         }
     }
 
-    private async void BrowseExeButton_Click(object sender, RoutedEventArgs e)
+    private async void BrowseExeButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         FileOpenPicker picker = new()
         {
             SuggestedStartLocation = PickerLocationId.ComputerFolder
@@ -97,8 +111,10 @@ public sealed partial class RulesPage : Page
         }
     }
 
-    private void ApplyRuleButton_Click(object sender, RoutedEventArgs e)
+    private void ApplyRuleButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         string executablePath = ExePathTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(executablePath))
         {
@@ -120,6 +136,34 @@ public sealed partial class RulesPage : Page
             .Select(screen => screen.MonitorId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        CopyConditionFromEditor(
+            rule.ActivationCondition,
+            ActivationConditionToggle,
+            ActivationMinMonitorNumberBox,
+            ActivationMaxMonitorNumberBox,
+            ActivationTimeCheckBox,
+            ActivationStartTimePicker,
+            ActivationEndTimePicker);
+        CopyConditionFromEditor(
+            rule.DeactivationCondition,
+            DeactivationConditionToggle,
+            DeactivationMinMonitorNumberBox,
+            DeactivationMaxMonitorNumberBox,
+            DeactivationTimeCheckBox,
+            DeactivationStartTimePicker,
+            DeactivationEndTimePicker);
+
+        if (CanConditionsOverlap(rule.ActivationCondition, rule.DeactivationCondition))
+        {
+            ShowWarningInfoBar("Rules.Warning.ConditionConflictMessage");
+            ServiceLocator.Log.Warning(
+                "UI",
+                LocalizedResources.Format("Rules.Log.ConditionConflictFormat", rule.DisplayName));
+        }
+        else
+        {
+            RulesWarningInfoBar.IsOpen = false;
+        }
 
         if (!ServiceLocator.Configuration.Rules.Contains(rule))
         {
@@ -131,29 +175,35 @@ public sealed partial class RulesPage : Page
         ServiceLocator.SaveAndApplyConfiguration();
     }
 
-    private void EvaluateButton_Click(object sender, RoutedEventArgs e)
+    private void EvaluateButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         ServiceLocator.Engine.RequestEvaluation();
     }
 
-    private void OpacitySlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void OpacitySliderValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        _ = sender;
         if (OpacityLabel is not null)
         {
             OpacityLabel.Text = LocalizedResources.Format("Rules.OpacityLabelFormat", (int)Math.Round(e.NewValue));
         }
     }
 
-    private void BlurRadiusSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    private void BlurRadiusSliderValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
+        _ = sender;
         if (BlurRadiusLabel is not null)
         {
             BlurRadiusLabel.Text = LocalizedResources.Format("Rules.BlurRadiusLabelFormat", (int)Math.Round(e.NewValue));
         }
     }
 
-    private void ColorTextBox_TextChanged(object sender, TextChangedEventArgs e)
+    private void ColorTextBoxTextChanged(object sender, TextChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         UpdateColorPreview(ColorTextBox.Text.Trim());
     }
 
@@ -167,12 +217,29 @@ public sealed partial class RulesPage : Page
         ColorTextBox.Text = NormalizeColorText(rule.EffectParameters.SolidColor);
         OpacitySlider.Value = rule.EffectParameters.Opacity;
         BlurRadiusSlider.Value = Math.Clamp(rule.EffectParameters.BlurRadius, 0, MaxBlurRadius);
+        LoadConditionIntoEditor(
+            rule.ActivationCondition,
+            ActivationConditionToggle,
+            ActivationMinMonitorNumberBox,
+            ActivationMaxMonitorNumberBox,
+            ActivationTimeCheckBox,
+            ActivationStartTimePicker,
+            ActivationEndTimePicker);
+        LoadConditionIntoEditor(
+            rule.DeactivationCondition,
+            DeactivationConditionToggle,
+            DeactivationMinMonitorNumberBox,
+            DeactivationMaxMonitorNumberBox,
+            DeactivationTimeCheckBox,
+            DeactivationStartTimePicker,
+            DeactivationEndTimePicker);
         MonitorListView.SelectedItems.Clear();
+        UpdateConditionWarning(rule.ActivationCondition, rule.DeactivationCondition);
         UpdateColorPreview(ColorTextBox.Text);
 
         foreach (MonitorDescriptor screen in MonitorListView.Items.OfType<MonitorDescriptor>())
         {
-            if (rule.TargetMonitors.Contains(screen.MonitorId, StringComparer.OrdinalIgnoreCase))
+            if (screen.IdentityKeys.Any(key => rule.TargetMonitors.Contains(key, StringComparer.OrdinalIgnoreCase)))
             {
                 MonitorListView.SelectedItems.Add(screen);
             }
@@ -198,7 +265,7 @@ public sealed partial class RulesPage : Page
 
     private void RefreshMonitors()
     {
-        MonitorListView.ItemsSource = ServiceLocator.Engine.GetMonitors();
+        MonitorListView.ItemsSource = ServiceLocator.GetMonitors();
 
         if (RulesListView.SelectedItem is AppRule rule)
         {
@@ -229,8 +296,157 @@ public sealed partial class RulesPage : Page
         ColorTextBox.Text = DefaultSolidColor;
         OpacitySlider.Value = DefaultOpacity;
         BlurRadiusSlider.Value = DefaultBlurRadius;
+        ResetConditionEditor(
+            ActivationConditionToggle,
+            ActivationMinMonitorNumberBox,
+            ActivationMaxMonitorNumberBox,
+            ActivationTimeCheckBox,
+            ActivationStartTimePicker,
+            ActivationEndTimePicker);
+        ResetConditionEditor(
+            DeactivationConditionToggle,
+            DeactivationMinMonitorNumberBox,
+            DeactivationMaxMonitorNumberBox,
+            DeactivationTimeCheckBox,
+            DeactivationStartTimePicker,
+            DeactivationEndTimePicker);
         MonitorListView.SelectedItems.Clear();
+        RulesWarningInfoBar.IsOpen = false;
         UpdateColorPreview(DefaultSolidColor);
+    }
+
+    private static void CopyConditionFromEditor(
+        RuleCondition condition,
+        ToggleSwitch conditionToggle,
+        NumberBox minMonitorNumberBox,
+        NumberBox maxMonitorNumberBox,
+        CheckBox timeCheckBox,
+        TimePicker startTimePicker,
+        TimePicker endTimePicker)
+    {
+        int minMonitorCount = GetConditionMonitorCount(minMonitorNumberBox);
+        int maxMonitorCount = GetConditionMonitorCount(maxMonitorNumberBox);
+        if (minMonitorCount > 0 && maxMonitorCount > 0 && maxMonitorCount < minMonitorCount)
+        {
+            maxMonitorCount = minMonitorCount;
+        }
+
+        condition.Enabled = conditionToggle.IsOn;
+        condition.MinMonitorCount = minMonitorCount;
+        condition.MaxMonitorCount = maxMonitorCount;
+        condition.UseTimeRange = timeCheckBox.IsChecked == true;
+        condition.StartMinuteOfDay = GetMinuteOfDay(startTimePicker.Time);
+        condition.EndMinuteOfDay = GetMinuteOfDay(endTimePicker.Time);
+    }
+
+    private static void LoadConditionIntoEditor(
+        RuleCondition condition,
+        ToggleSwitch conditionToggle,
+        NumberBox minMonitorNumberBox,
+        NumberBox maxMonitorNumberBox,
+        CheckBox timeCheckBox,
+        TimePicker startTimePicker,
+        TimePicker endTimePicker)
+    {
+        conditionToggle.IsOn = condition.Enabled;
+        minMonitorNumberBox.Value = Math.Clamp(condition.MinMonitorCount, 0, MaxConditionMonitorCount);
+        maxMonitorNumberBox.Value = Math.Clamp(condition.MaxMonitorCount, 0, MaxConditionMonitorCount);
+        timeCheckBox.IsChecked = condition.UseTimeRange;
+        startTimePicker.Time = GetTimeSpan(condition.StartMinuteOfDay);
+        endTimePicker.Time = GetTimeSpan(condition.EndMinuteOfDay);
+    }
+
+    private static void ResetConditionEditor(
+        ToggleSwitch conditionToggle,
+        NumberBox minMonitorNumberBox,
+        NumberBox maxMonitorNumberBox,
+        CheckBox timeCheckBox,
+        TimePicker startTimePicker,
+        TimePicker endTimePicker)
+    {
+        conditionToggle.IsOn = false;
+        minMonitorNumberBox.Value = 0;
+        maxMonitorNumberBox.Value = 0;
+        timeCheckBox.IsChecked = false;
+        startTimePicker.Time = TimeSpan.Zero;
+        endTimePicker.Time = TimeSpan.Zero;
+    }
+
+    private static int GetConditionMonitorCount(NumberBox numberBox)
+    {
+        if (double.IsNaN(numberBox.Value))
+        {
+            return 0;
+        }
+
+        return Math.Clamp((int)Math.Round(numberBox.Value), 0, MaxConditionMonitorCount);
+    }
+
+    private static bool CanConditionsOverlap(RuleCondition activationCondition, RuleCondition deactivationCondition)
+    {
+        return activationCondition.Enabled &&
+            deactivationCondition.Enabled &&
+            MonitorCountRangesOverlap(activationCondition, deactivationCondition) &&
+            TimeRangesOverlap(activationCondition, deactivationCondition);
+    }
+
+    private static bool MonitorCountRangesOverlap(RuleCondition firstCondition, RuleCondition secondCondition)
+    {
+        int firstMin = Math.Clamp(firstCondition.MinMonitorCount, 0, MaxConditionMonitorCount);
+        int firstMax = GetEffectiveMaxMonitorCount(firstCondition.MaxMonitorCount);
+        int secondMin = Math.Clamp(secondCondition.MinMonitorCount, 0, MaxConditionMonitorCount);
+        int secondMax = GetEffectiveMaxMonitorCount(secondCondition.MaxMonitorCount);
+
+        return Math.Max(firstMin, secondMin) <= Math.Min(firstMax, secondMax);
+    }
+
+    private static int GetEffectiveMaxMonitorCount(int maxMonitorCount)
+    {
+        int clampedMaxMonitorCount = Math.Clamp(maxMonitorCount, 0, MaxConditionMonitorCount);
+        return clampedMaxMonitorCount == 0 ? MaxConditionMonitorCount : clampedMaxMonitorCount;
+    }
+
+    private static bool TimeRangesOverlap(RuleCondition firstCondition, RuleCondition secondCondition)
+    {
+        for (int minute = 0; minute < MinutesPerDay; minute++)
+        {
+            if (MatchesTimeRange(firstCondition, minute) && MatchesTimeRange(secondCondition, minute))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool MatchesTimeRange(RuleCondition condition, int minuteOfDay)
+    {
+        if (!condition.UseTimeRange)
+        {
+            return true;
+        }
+
+        int current = Math.Clamp(minuteOfDay, 0, MinutesPerDay - 1);
+        int start = Math.Clamp(condition.StartMinuteOfDay, 0, MinutesPerDay - 1);
+        int end = Math.Clamp(condition.EndMinuteOfDay, 0, MinutesPerDay - 1);
+        if (start == end)
+        {
+            return true;
+        }
+
+        return start < end
+            ? current >= start && current < end
+            : current >= start || current < end;
+    }
+
+    private static int GetMinuteOfDay(TimeSpan time)
+    {
+        return Math.Clamp((int)Math.Round(time.TotalMinutes), 0, MinutesPerDay - 1);
+    }
+
+    private static TimeSpan GetTimeSpan(int minuteOfDay)
+    {
+        return TimeSpan.FromMinutes(Math.Clamp(minuteOfDay, 0, MinutesPerDay - 1));
     }
 
     private static string NormalizeColorText(string colorText)
@@ -288,4 +504,24 @@ public sealed partial class RulesPage : Page
 
         return nibble != byte.MaxValue;
     }
+
+    private void ShowWarningInfoBar(string messageResourceKey)
+    {
+        RulesWarningInfoBar.Title = LocalizedResources.GetString("Rules.Warning.Title");
+        RulesWarningInfoBar.Message = LocalizedResources.GetString(messageResourceKey);
+        RulesWarningInfoBar.IsOpen = true;
+    }
+
+    private void UpdateConditionWarning(RuleCondition activationCondition, RuleCondition deactivationCondition)
+    {
+        if (CanConditionsOverlap(activationCondition, deactivationCondition))
+        {
+            ShowWarningInfoBar("Rules.Warning.ConditionConflictMessage");
+        }
+        else
+        {
+            RulesWarningInfoBar.IsOpen = false;
+        }
+    }
 }
+

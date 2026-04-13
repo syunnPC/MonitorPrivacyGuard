@@ -7,19 +7,16 @@ using MonitorPrivacyGuard.Models;
 
 namespace MonitorPrivacyGuard.Services;
 
-public sealed class ElevatedOverlayHelperLauncher : IDisposable
+public sealed class ElevatedOverlayHelperLauncher(GuardLogService log) : IDisposable
 {
     private static readonly TimeSpan s_helperShutdownTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan s_snapshotMaxAge = TimeSpan.FromSeconds(5);
 
-    private readonly GuardLogService _log;
+    private readonly GuardLogService _log = log;
+    private readonly ElevatedOverlaySnapshotStore _snapshotStore = new(log);
     private Process? _helperProcess;
     private EventWaitHandle? _shutdownEvent;
     private bool _isDisposed;
-
-    public ElevatedOverlayHelperLauncher(GuardLogService log)
-    {
-        _log = log;
-    }
 
     public void ApplyConfiguration(GuardConfiguration configuration)
     {
@@ -51,6 +48,16 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
         ApplyConfiguration(configuration);
     }
 
+    public EngineSnapshot? GetLatestSnapshot()
+    {
+        if (_isDisposed || !IsHelperRunning())
+        {
+            return null;
+        }
+
+        return _snapshotStore.Load(Environment.ProcessId, s_snapshotMaxAge);
+    }
+
     public void Dispose()
     {
         if (_isDisposed)
@@ -64,6 +71,7 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
 
     private void Start()
     {
+        _snapshotStore.Delete(Environment.ProcessId);
         string? executablePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(executablePath))
         {
@@ -113,6 +121,7 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
 
     private void Stop()
     {
+        _snapshotStore.Delete(Environment.ProcessId);
         Process? process = _helperProcess;
         _helperProcess = null;
         EventWaitHandle? shutdownEvent = _shutdownEvent;
@@ -158,14 +167,25 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
 
     private bool IsHelperRunning()
     {
-        try
+        Process? process = _helperProcess;
+        if (process is null)
         {
-            return _helperProcess is { HasExited: false };
-        }
-        catch (InvalidOperationException)
-        {
-            _helperProcess = null;
             return false;
         }
+
+        try
+        {
+            if (!process.HasExited)
+            {
+                return true;
+            }
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        {
+        }
+
+        _helperProcess = null;
+        _snapshotStore.Delete(Environment.ProcessId);
+        return false;
     }
 }

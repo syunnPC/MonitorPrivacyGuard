@@ -4,6 +4,7 @@ using System.Linq;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
@@ -37,27 +38,119 @@ public sealed partial class MonitorsPage : Page
         RefreshMonitors();
     }
 
-    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    private void RefreshButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         RefreshMonitors();
     }
 
-    private void MonitorMapCanvas_Loaded(object sender, RoutedEventArgs e)
+    private void MonitorMapCanvasLoaded(object sender, RoutedEventArgs e)
     {
-        DrawMonitorMap(_currentMonitors);
+        _ = sender;
+        _ = e;
+        DrawMonitorMap(_currentMonitors.Where(screen => screen.IsConnected).ToList());
     }
 
-    private void MonitorMapCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void MonitorMapCanvasSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        DrawMonitorMap(_currentMonitors);
+        _ = sender;
+        _ = e;
+        DrawMonitorMap(_currentMonitors.Where(screen => screen.IsConnected).ToList());
     }
 
     private void RefreshMonitors()
     {
-        IReadOnlyList<MonitorDescriptor> screens = ServiceLocator.Engine.GetMonitors();
+        IReadOnlyList<MonitorDescriptor> screens = ServiceLocator.GetMonitors();
         _currentMonitors = screens;
         MonitorsListView.ItemsSource = screens;
-        DrawMonitorMap(screens);
+        DrawMonitorMap(screens.Where(screen => screen.IsConnected).ToList());
+    }
+
+    private void MonitorNameTextBoxLostFocus(object sender, RoutedEventArgs e)
+    {
+        _ = e;
+        SaveMonitorName(sender);
+    }
+
+    private void MonitorNameTextBoxKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter)
+        {
+            return;
+        }
+
+        SaveMonitorName(sender);
+        e.Handled = true;
+    }
+
+    private void MonitorNameSaveButtonClick(object sender, RoutedEventArgs e)
+    {
+        _ = e;
+        if (sender is not DependencyObject source)
+        {
+            return;
+        }
+
+        TextBox? textBox = FindDescendantTextBox(GetTemplateRoot(source));
+        if (textBox is not null)
+        {
+            SaveMonitorName(textBox);
+        }
+    }
+
+    private void SaveMonitorName(object sender)
+    {
+        if (sender is not FrameworkElement { DataContext: MonitorDescriptor monitor } ||
+            sender is not TextBox textBox)
+        {
+            return;
+        }
+
+        if (string.Equals(textBox.Text.Trim(), monitor.DeviceName, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        ServiceLocator.SetMonitorDisplayName(monitor, textBox.Text);
+        RefreshMonitors();
+    }
+
+    private static DependencyObject GetTemplateRoot(DependencyObject source)
+    {
+        DependencyObject current = source;
+        while (VisualTreeHelper.GetParent(current) is DependencyObject parent)
+        {
+            if (parent is ListViewItem)
+            {
+                return parent;
+            }
+
+            current = parent;
+        }
+
+        return current;
+    }
+
+    private static TextBox? FindDescendantTextBox(DependencyObject parent)
+    {
+        int childCount = VisualTreeHelper.GetChildrenCount(parent);
+        for (int index = 0; index < childCount; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            if (child is TextBox textBox)
+            {
+                return textBox;
+            }
+
+            TextBox? descendantTextBox = FindDescendantTextBox(child);
+            if (descendantTextBox is not null)
+            {
+                return descendantTextBox;
+            }
+        }
+
+        return null;
     }
 
     private void DrawMonitorMap(IReadOnlyList<MonitorDescriptor> screens)
@@ -173,3 +266,4 @@ public sealed partial class MonitorsPage : Page
         }
     }
 }
+

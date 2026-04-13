@@ -1,7 +1,8 @@
-#include "MonitorPrivacyGuard.Core.h"
+#include "MonitorPrivacyGuard.Core.hpp"
 
 #include <windows.h>
 #include <dwmapi.h>
+#include <setupapi.h>
 #include <objbase.h>
 #include <tlhelp32.h>
 
@@ -9,8 +10,10 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <cwchar>
 #include <cwctype>
 #include <filesystem>
+#include <iomanip>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -25,6 +28,7 @@
 #include <vector>
 
 #pragma comment(lib, "dwmapi.lib")
+#pragma comment(lib, "setupapi.lib")
 
 namespace
 {
@@ -33,11 +37,13 @@ constexpr int DwmwaCloaked = 14;
 constexpr UINT PwRenderFullContent = 0x00000002;
 constexpr UINT_PTR EvaluationTimerId = 100;
 constexpr UINT EvaluationTimerPeriodMs = 250;
-constexpr UINT EvaluationIntervalMinMs = 80;
+constexpr UINT EvaluationIntervalMinMs = 10;
 constexpr UINT EvaluationIntervalMaxMs = 2000;
+constexpr int MinutesPerDay = 24 * 60;
 constexpr UINT WmEvaluate = WM_APP + 1;
 constexpr wchar_t OverlayWindowClassName[] = L"MonitorPrivacyGuard.Core.Overlay";
 constexpr wchar_t EngineWindowClassName[] = L"MonitorPrivacyGuard.Core.Engine";
+constexpr GUID MonitorInterfaceGuid{ 0xe6f07b5f, 0xee97, 0x4a90, { 0xb0, 0x76, 0x33, 0xf5, 0x7b, 0xf4, 0xea, 0xa7 } };
 
 class UniqueHandle final
 {
@@ -109,6 +115,140 @@ private:
     HANDLE m_handle{};
 };
 
+class UniqueRegKey final
+{
+public:
+    UniqueRegKey() noexcept = default;
+
+    explicit UniqueRegKey(HKEY key) noexcept
+        : m_key(key)
+    {
+    }
+
+    ~UniqueRegKey() noexcept
+    {
+        Reset();
+    }
+
+    UniqueRegKey(const UniqueRegKey&) = delete;
+    UniqueRegKey& operator=(const UniqueRegKey&) = delete;
+
+    UniqueRegKey(UniqueRegKey&& other) noexcept
+        : m_key(other.Release())
+    {
+    }
+
+    UniqueRegKey& operator=(UniqueRegKey&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Reset(other.Release());
+        }
+
+        return *this;
+    }
+
+    [[nodiscard]] HKEY Get() const noexcept
+    {
+        return m_key;
+    }
+
+    [[nodiscard]] bool IsValid() const noexcept
+    {
+        return m_key != nullptr;
+    }
+
+    [[nodiscard]] HKEY* Put() noexcept
+    {
+        Reset();
+        return &m_key;
+    }
+
+    [[nodiscard]] HKEY Release() noexcept
+    {
+        HKEY key = m_key;
+        m_key = nullptr;
+        return key;
+    }
+
+    void Reset(HKEY key = nullptr) noexcept
+    {
+        if (IsValid())
+        {
+            RegCloseKey(m_key);
+        }
+
+        m_key = key;
+    }
+
+private:
+    HKEY m_key{};
+};
+
+class UniqueDevInfo final
+{
+public:
+    UniqueDevInfo() noexcept = default;
+
+    explicit UniqueDevInfo(HDEVINFO handle) noexcept
+        : m_handle(handle)
+    {
+    }
+
+    ~UniqueDevInfo() noexcept
+    {
+        Reset();
+    }
+
+    UniqueDevInfo(const UniqueDevInfo&) = delete;
+    UniqueDevInfo& operator=(const UniqueDevInfo&) = delete;
+
+    UniqueDevInfo(UniqueDevInfo&& other) noexcept
+        : m_handle(other.Release())
+    {
+    }
+
+    UniqueDevInfo& operator=(UniqueDevInfo&& other) noexcept
+    {
+        if (this != &other)
+        {
+            Reset(other.Release());
+        }
+
+        return *this;
+    }
+
+    [[nodiscard]] HDEVINFO Get() const noexcept
+    {
+        return m_handle;
+    }
+
+    [[nodiscard]] bool IsValid() const noexcept
+    {
+        return m_handle != nullptr && m_handle != INVALID_HANDLE_VALUE;
+    }
+
+    [[nodiscard]] HDEVINFO Release() noexcept
+    {
+        HDEVINFO handle = m_handle;
+        m_handle = nullptr;
+        return handle;
+    }
+
+    void Reset(HDEVINFO handle = nullptr) noexcept
+    {
+        if (IsValid())
+        {
+            SetupDiDestroyDeviceInfoList(m_handle);
+        }
+
+        m_handle = handle;
+    }
+
+private:
+    HDEVINFO m_handle{ INVALID_HANDLE_VALUE };
+};
+
 enum class ListMode
 {
     Whitelist = 0,
@@ -168,6 +308,16 @@ struct EffectParameters
     int BlurRadius{ 24 };
 };
 
+struct RuleCondition
+{
+    bool IsEnabled{};
+    int MinMonitorCount{};
+    int MaxMonitorCount{};
+    bool UseTimeRange{};
+    int StartMinuteOfDay{};
+    int EndMinuteOfDay{};
+};
+
 struct AppRule
 {
     std::wstring RuleId{};
@@ -178,17 +328,33 @@ struct AppRule
     EffectType RuleEffectType{ EffectType::SolidFill };
     EffectParameters Effect{};
     bool IsEnabled{ true };
+    RuleCondition ActivationCondition{};
+    RuleCondition DeactivationCondition{};
 };
 
 struct MonitorDescriptor
 {
     std::wstring MonitorId{};
     std::wstring DeviceName{};
+    std::wstring WindowsDisplayNumber{};
     std::wstring RawDeviceName{};
+    std::wstring DeviceInterfaceName{};
+    std::wstring DeviceInstanceId{};
+    std::wstring EdidSerial{};
     NativeRect Bounds{};
     NativeRect WorkArea{};
     bool IsPrimary{};
+    bool IsConnected{};
     int TopologyGeneration{};
+};
+
+struct MonitorIdentity
+{
+    std::wstring DeviceInterfaceName{};
+    std::wstring DeviceInstanceId{};
+    std::wstring EdidSerial{};
+    std::wstring FriendlyName{};
+    bool IsPresent{};
 };
 
 struct RunningWindowInfo
@@ -232,6 +398,30 @@ struct EngineSnapshot
         return static_cast<wchar_t>(std::towlower(character));
         });
     return value;
+}
+
+[[nodiscard]] std::wstring TrimAsciiWhitespace(std::wstring value)
+{
+    const auto isWhitespace = [](wchar_t character) noexcept {
+        return character == L' ' || character == L'\t' || character == L'\r' || character == L'\n';
+        };
+
+    while (!value.empty() && isWhitespace(value.front()))
+    {
+        value.erase(value.begin());
+    }
+
+    while (!value.empty() && isWhitespace(value.back()))
+    {
+        value.pop_back();
+    }
+
+    return value;
+}
+
+[[nodiscard]] std::wstring NormalizeIdentifier(std::wstring_view value)
+{
+    return ToLower(TrimAsciiWhitespace(std::wstring{ value }));
 }
 
 [[nodiscard]] std::wstring NormalizePath(std::wstring_view path)
@@ -400,6 +590,522 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
     }
 
     return parts;
+}
+
+[[nodiscard]] std::wstring ReadDeviceInstanceId(HDEVINFO deviceInfo, SP_DEVINFO_DATA& deviceInfoData)
+{
+    DWORD requiredCharacters = 0;
+    if (SetupDiGetDeviceInstanceIdW(deviceInfo, &deviceInfoData, nullptr, 0, &requiredCharacters) || GetLastError() != ERROR_INSUFFICIENT_BUFFER)
+    {
+        return {};
+    }
+
+    std::wstring instanceId(requiredCharacters, L'\0');
+    if (!SetupDiGetDeviceInstanceIdW(deviceInfo, &deviceInfoData, instanceId.data(), requiredCharacters, nullptr))
+    {
+        return {};
+    }
+
+    instanceId.resize(std::wcslen(instanceId.c_str()));
+    return instanceId;
+}
+
+[[nodiscard]] std::wstring ReadDeviceRegistryStringProperty(HDEVINFO deviceInfo, SP_DEVINFO_DATA& deviceInfoData, DWORD property)
+{
+    DWORD dataType = 0;
+    DWORD requiredBytes = 0;
+    if (SetupDiGetDeviceRegistryPropertyW(deviceInfo, &deviceInfoData, property, &dataType, nullptr, 0, &requiredBytes) ||
+        GetLastError() != ERROR_INSUFFICIENT_BUFFER ||
+        dataType != REG_SZ ||
+        requiredBytes == 0)
+    {
+        return {};
+    }
+
+    std::vector<wchar_t> buffer((requiredBytes / sizeof(wchar_t)) + 1, L'\0');
+    if (!SetupDiGetDeviceRegistryPropertyW(deviceInfo, &deviceInfoData, property, &dataType, reinterpret_cast<PBYTE>(buffer.data()), requiredBytes, nullptr))
+    {
+        return {};
+    }
+
+    return std::wstring{ buffer.data() };
+}
+
+[[nodiscard]] std::wstring ParseEdidSerial(const std::vector<unsigned char>& edid)
+{
+    if (edid.size() < 128)
+    {
+        return {};
+    }
+
+    for (size_t offset = 54; offset + 18 <= edid.size() && offset < 126; offset += 18)
+    {
+        if (edid[offset] != 0x00 || edid[offset + 1] != 0x00 || edid[offset + 2] != 0x00 || edid[offset + 3] != 0xFF)
+        {
+            continue;
+        }
+
+        std::wstring descriptorSerial;
+        for (size_t characterIndex = offset + 5; characterIndex < offset + 18; ++characterIndex)
+        {
+            const unsigned char character = edid[characterIndex];
+            if (character == 0x00 || character == 0x0A || character == 0x0D)
+            {
+                break;
+            }
+
+            if (character >= 0x20 && character <= 0x7E)
+            {
+                descriptorSerial.push_back(static_cast<wchar_t>(character));
+            }
+        }
+
+        descriptorSerial = TrimAsciiWhitespace(std::move(descriptorSerial));
+        if (!descriptorSerial.empty())
+        {
+            return descriptorSerial;
+        }
+    }
+
+    const auto numericSerial =
+        static_cast<unsigned int>(edid[12]) |
+        (static_cast<unsigned int>(edid[13]) << 8) |
+        (static_cast<unsigned int>(edid[14]) << 16) |
+        (static_cast<unsigned int>(edid[15]) << 24);
+    if (numericSerial == 0 || numericSerial == 0xFFFFFFFF)
+    {
+        return {};
+    }
+
+    std::wstringstream stream;
+    stream << std::uppercase << std::hex << std::setw(8) << std::setfill(L'0') << numericSerial;
+    return stream.str();
+}
+
+[[nodiscard]] std::wstring ReadEdidSerial(std::wstring_view deviceInstanceId)
+{
+    if (deviceInstanceId.empty())
+    {
+        return {};
+    }
+
+    const std::wstring keyPath = L"SYSTEM\\CurrentControlSet\\Enum\\" + std::wstring{ deviceInstanceId } + L"\\Device Parameters";
+    UniqueRegKey key;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, keyPath.c_str(), 0, KEY_READ, key.Put()) != ERROR_SUCCESS)
+    {
+        return {};
+    }
+
+    DWORD dataType = 0;
+    DWORD requiredBytes = 0;
+    if (RegQueryValueExW(key.Get(), L"EDID", nullptr, &dataType, nullptr, &requiredBytes) != ERROR_SUCCESS ||
+        dataType != REG_BINARY ||
+        requiredBytes == 0)
+    {
+        return {};
+    }
+
+    std::vector<unsigned char> edid(requiredBytes);
+    if (RegQueryValueExW(key.Get(), L"EDID", nullptr, &dataType, edid.data(), &requiredBytes) != ERROR_SUCCESS)
+    {
+        return {};
+    }
+
+    return ParseEdidSerial(edid);
+}
+
+[[nodiscard]] std::wstring ReadRegistryStringValue(HKEY key, const wchar_t* valueName)
+{
+    DWORD dataType = 0;
+    DWORD requiredBytes = 0;
+    if (RegQueryValueExW(key, valueName, nullptr, &dataType, nullptr, &requiredBytes) != ERROR_SUCCESS ||
+        (dataType != REG_SZ && dataType != REG_EXPAND_SZ) ||
+        requiredBytes == 0)
+    {
+        return {};
+    }
+
+    std::vector<wchar_t> buffer((requiredBytes / sizeof(wchar_t)) + 1, L'\0');
+    if (RegQueryValueExW(key, valueName, nullptr, &dataType, reinterpret_cast<LPBYTE>(buffer.data()), &requiredBytes) != ERROR_SUCCESS)
+    {
+        return {};
+    }
+
+    std::wstring value{ buffer.data() };
+    const size_t descriptionSeparator = value.find(L';');
+    if (descriptionSeparator != std::wstring::npos && descriptionSeparator + 1 < value.size())
+    {
+        value = value.substr(descriptionSeparator + 1);
+    }
+
+    return TrimAsciiWhitespace(std::move(value));
+}
+
+[[nodiscard]] std::vector<std::wstring> EnumerateRegistrySubKeys(HKEY key)
+{
+    std::vector<std::wstring> subKeys;
+    for (DWORD index = 0;; ++index)
+    {
+        std::wstring name(512, L'\0');
+        DWORD nameLength = static_cast<DWORD>(name.size());
+        const LSTATUS status = RegEnumKeyExW(key, index, name.data(), &nameLength, nullptr, nullptr, nullptr, nullptr);
+        if (status == ERROR_NO_MORE_ITEMS)
+        {
+            break;
+        }
+
+        if (status != ERROR_SUCCESS)
+        {
+            continue;
+        }
+
+        name.resize(nameLength);
+        if (!name.empty())
+        {
+            subKeys.push_back(std::move(name));
+        }
+    }
+
+    return subKeys;
+}
+
+[[nodiscard]] std::vector<MonitorIdentity> EnumerateRegistryMonitorIdentities()
+{
+    UniqueRegKey displayRoot;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Enum\\DISPLAY", 0, KEY_READ, displayRoot.Put()) != ERROR_SUCCESS)
+    {
+        return {};
+    }
+
+    std::vector<MonitorIdentity> identities;
+    for (const std::wstring& hardwareId : EnumerateRegistrySubKeys(displayRoot.Get()))
+    {
+        UniqueRegKey hardwareKey;
+        if (RegOpenKeyExW(displayRoot.Get(), hardwareId.c_str(), 0, KEY_READ, hardwareKey.Put()) != ERROR_SUCCESS)
+        {
+            continue;
+        }
+
+        for (const std::wstring& instanceIdPart : EnumerateRegistrySubKeys(hardwareKey.Get()))
+        {
+            UniqueRegKey instanceKey;
+            if (RegOpenKeyExW(hardwareKey.Get(), instanceIdPart.c_str(), 0, KEY_READ, instanceKey.Put()) != ERROR_SUCCESS)
+            {
+                continue;
+            }
+
+            MonitorIdentity identity;
+            identity.DeviceInstanceId = L"DISPLAY\\" + hardwareId + L"\\" + instanceIdPart;
+            identity.EdidSerial = ReadEdidSerial(identity.DeviceInstanceId);
+            identity.FriendlyName = ReadRegistryStringValue(instanceKey.Get(), L"FriendlyName");
+            if (identity.FriendlyName.empty())
+            {
+                identity.FriendlyName = ReadRegistryStringValue(instanceKey.Get(), L"DeviceDesc");
+            }
+
+            identities.push_back(std::move(identity));
+        }
+    }
+
+    return identities;
+}
+
+[[nodiscard]] std::vector<MonitorIdentity> EnumerateMonitorDeviceInterfaces(DWORD flags)
+{
+    UniqueDevInfo deviceInfo{ SetupDiGetClassDevsW(&MonitorInterfaceGuid, nullptr, nullptr, DIGCF_DEVICEINTERFACE | flags) };
+    if (!deviceInfo.IsValid())
+    {
+        return {};
+    }
+
+    std::vector<MonitorIdentity> identities;
+    for (DWORD index = 0;; ++index)
+    {
+        SP_DEVICE_INTERFACE_DATA interfaceData{};
+        interfaceData.cbSize = sizeof(interfaceData);
+        if (!SetupDiEnumDeviceInterfaces(deviceInfo.Get(), nullptr, &MonitorInterfaceGuid, index, &interfaceData))
+        {
+            break;
+        }
+
+        DWORD requiredBytes = 0;
+        SetupDiGetDeviceInterfaceDetailW(deviceInfo.Get(), &interfaceData, nullptr, 0, &requiredBytes, nullptr);
+        if (requiredBytes == 0)
+        {
+            continue;
+        }
+
+        std::vector<unsigned char> detailBuffer(requiredBytes);
+        auto* detailData = reinterpret_cast<SP_DEVICE_INTERFACE_DETAIL_DATA_W*>(detailBuffer.data());
+        detailData->cbSize = sizeof(SP_DEVICE_INTERFACE_DETAIL_DATA_W);
+
+        SP_DEVINFO_DATA deviceInfoData{};
+        deviceInfoData.cbSize = sizeof(deviceInfoData);
+        if (!SetupDiGetDeviceInterfaceDetailW(deviceInfo.Get(), &interfaceData, detailData, requiredBytes, nullptr, &deviceInfoData))
+        {
+            continue;
+        }
+
+        MonitorIdentity identity;
+        identity.DeviceInterfaceName = detailData->DevicePath;
+        identity.DeviceInstanceId = ReadDeviceInstanceId(deviceInfo.Get(), deviceInfoData);
+        identity.EdidSerial = ReadEdidSerial(identity.DeviceInstanceId);
+        identity.FriendlyName = ReadDeviceRegistryStringProperty(deviceInfo.Get(), deviceInfoData, SPDRP_FRIENDLYNAME);
+        if (identity.FriendlyName.empty())
+        {
+            identity.FriendlyName = ReadDeviceRegistryStringProperty(deviceInfo.Get(), deviceInfoData, SPDRP_DEVICEDESC);
+        }
+        identity.IsPresent = (flags & DIGCF_PRESENT) != 0;
+        identities.push_back(std::move(identity));
+    }
+
+    return identities;
+}
+
+void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdentity& source);
+
+[[nodiscard]] std::vector<MonitorIdentity> EnumerateMonitorIdentities()
+{
+    std::vector<MonitorIdentity> identities = EnumerateMonitorDeviceInterfaces(0);
+    const std::vector<MonitorIdentity> presentIdentities = EnumerateMonitorDeviceInterfaces(DIGCF_PRESENT);
+
+    std::set<std::wstring> presentInterfaceNames;
+    for (const MonitorIdentity& identity : presentIdentities)
+    {
+        if (!identity.DeviceInterfaceName.empty())
+        {
+            presentInterfaceNames.insert(NormalizeIdentifier(identity.DeviceInterfaceName));
+        }
+    }
+
+    for (MonitorIdentity& identity : identities)
+    {
+        identity.IsPresent = presentInterfaceNames.contains(NormalizeIdentifier(identity.DeviceInterfaceName));
+    }
+
+    std::unordered_map<std::wstring, size_t> identityIndexesByInstanceId;
+    for (size_t index = 0; index < identities.size(); ++index)
+    {
+        const std::wstring instanceKey = NormalizeIdentifier(identities[index].DeviceInstanceId);
+        if (!instanceKey.empty())
+        {
+            identityIndexesByInstanceId[instanceKey] = index;
+        }
+    }
+
+    for (const MonitorIdentity& registryIdentity : EnumerateRegistryMonitorIdentities())
+    {
+        const std::wstring instanceKey = NormalizeIdentifier(registryIdentity.DeviceInstanceId);
+        if (instanceKey.empty())
+        {
+            continue;
+        }
+
+        const auto existingIdentity = identityIndexesByInstanceId.find(instanceKey);
+        if (existingIdentity == identityIndexesByInstanceId.end())
+        {
+            identityIndexesByInstanceId[instanceKey] = identities.size();
+            identities.push_back(registryIdentity);
+            continue;
+        }
+
+        FillMissingMonitorIdentity(identities[existingIdentity->second], registryIdentity);
+    }
+
+    return identities;
+}
+
+[[nodiscard]] std::unordered_map<std::wstring, MonitorIdentity> EnumerateActiveDisplayTargets()
+{
+    std::unordered_map<std::wstring, MonitorIdentity> targetsByGdiDeviceName;
+
+    UINT32 pathCount = 0;
+    UINT32 modeCount = 0;
+    LONG result = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount);
+    if (result != ERROR_SUCCESS)
+    {
+        return targetsByGdiDeviceName;
+    }
+
+    for (int attempt = 0; attempt < 3; ++attempt)
+    {
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
+        result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(), &modeCount, modes.data(), nullptr);
+        if (result == ERROR_INSUFFICIENT_BUFFER)
+        {
+            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) != ERROR_SUCCESS)
+            {
+                return targetsByGdiDeviceName;
+            }
+
+            continue;
+        }
+
+        if (result != ERROR_SUCCESS)
+        {
+            return targetsByGdiDeviceName;
+        }
+
+        paths.resize(pathCount);
+        for (const DISPLAYCONFIG_PATH_INFO& path : paths)
+        {
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME sourceName{};
+            sourceName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME;
+            sourceName.header.size = sizeof(sourceName);
+            sourceName.header.adapterId = path.sourceInfo.adapterId;
+            sourceName.header.id = path.sourceInfo.id;
+            if (DisplayConfigGetDeviceInfo(&sourceName.header) != ERROR_SUCCESS)
+            {
+                continue;
+            }
+
+            MonitorIdentity identity;
+            DISPLAYCONFIG_TARGET_DEVICE_NAME targetName{};
+            targetName.header.type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+            targetName.header.size = sizeof(targetName);
+            targetName.header.adapterId = path.targetInfo.adapterId;
+            targetName.header.id = path.targetInfo.id;
+            if (DisplayConfigGetDeviceInfo(&targetName.header) == ERROR_SUCCESS)
+            {
+                identity.DeviceInterfaceName = targetName.monitorDevicePath;
+                identity.FriendlyName = targetName.monitorFriendlyDeviceName;
+            }
+            identity.IsPresent = true;
+
+            targetsByGdiDeviceName[NormalizeIdentifier(sourceName.viewGdiDeviceName)] = std::move(identity);
+        }
+
+        return targetsByGdiDeviceName;
+    }
+
+    return targetsByGdiDeviceName;
+}
+
+void FillMissingMonitorIdentity(MonitorIdentity& destination, const MonitorIdentity& source)
+{
+    if (destination.DeviceInterfaceName.empty())
+    {
+        destination.DeviceInterfaceName = source.DeviceInterfaceName;
+    }
+
+    if (destination.DeviceInstanceId.empty())
+    {
+        destination.DeviceInstanceId = source.DeviceInstanceId;
+    }
+
+    if (destination.EdidSerial.empty())
+    {
+        destination.EdidSerial = source.EdidSerial;
+    }
+
+    if (destination.FriendlyName.empty())
+    {
+        destination.FriendlyName = source.FriendlyName;
+    }
+
+    destination.IsPresent = destination.IsPresent || source.IsPresent;
+}
+
+[[nodiscard]] std::wstring BuildStableMonitorId(const MonitorIdentity& identity, std::wstring_view windowsDisplayNumber, std::wstring_view rawDeviceName)
+{
+    if (!identity.DeviceInstanceId.empty())
+    {
+        return L"device-instance:" + identity.DeviceInstanceId;
+    }
+
+    if (!identity.DeviceInterfaceName.empty())
+    {
+        return L"device-interface:" + identity.DeviceInterfaceName;
+    }
+
+    if (!identity.EdidSerial.empty())
+    {
+        return L"edid-serial:" + identity.EdidSerial;
+    }
+
+    if (!windowsDisplayNumber.empty())
+    {
+        return L"display-number:" + std::wstring{ windowsDisplayNumber };
+    }
+
+    return std::wstring{ rawDeviceName };
+}
+
+[[nodiscard]] std::wstring BuildMonitorDeviceName(const MonitorIdentity& identity, std::wstring_view windowsDisplayNumber)
+{
+    if (!identity.FriendlyName.empty())
+    {
+        return identity.FriendlyName;
+    }
+
+    if (!windowsDisplayNumber.empty())
+    {
+        return std::wstring{ windowsDisplayNumber };
+    }
+
+    if (!identity.EdidSerial.empty())
+    {
+        return L"EDID " + identity.EdidSerial;
+    }
+
+    if (!identity.DeviceInstanceId.empty())
+    {
+        return identity.DeviceInstanceId;
+    }
+
+    return identity.DeviceInterfaceName;
+}
+
+[[nodiscard]] bool IsDefaultMonitorInstance(std::wstring_view deviceInstanceId)
+{
+    return NormalizeIdentifier(deviceInstanceId).starts_with(L"display\\default_monitor\\");
+}
+
+[[nodiscard]] bool HasUsableDisconnectedMonitorIdentity(const MonitorIdentity& identity)
+{
+    if (identity.DeviceInstanceId.empty() && identity.DeviceInterfaceName.empty() && identity.EdidSerial.empty())
+    {
+        return false;
+    }
+
+    // DEFAULT_MONITOR entries are Windows fallback devices, not durable physical monitor identities.
+    return !IsDefaultMonitorInstance(identity.DeviceInstanceId);
+}
+
+void AddMonitorIdentifier(std::set<std::wstring>& identifiers, std::wstring_view value)
+{
+    const std::wstring normalized = NormalizeIdentifier(value);
+    if (!normalized.empty())
+    {
+        identifiers.insert(normalized);
+    }
+}
+
+[[nodiscard]] std::set<std::wstring> GetMonitorIdentifiers(const MonitorDescriptor& screen)
+{
+    std::set<std::wstring> identifiers;
+    AddMonitorIdentifier(identifiers, screen.MonitorId);
+    AddMonitorIdentifier(identifiers, screen.WindowsDisplayNumber);
+    AddMonitorIdentifier(identifiers, screen.RawDeviceName);
+    AddMonitorIdentifier(identifiers, screen.DeviceInterfaceName);
+    AddMonitorIdentifier(identifiers, screen.DeviceInstanceId);
+    AddMonitorIdentifier(identifiers, screen.EdidSerial);
+    return identifiers;
+}
+
+[[nodiscard]] bool MatchesMonitorSelection(const AppRule& rule, const MonitorDescriptor& screen)
+{
+    const std::set<std::wstring> identifiers = GetMonitorIdentifiers(screen);
+    for (const std::wstring& identifier : identifiers)
+    {
+        if (rule.TargetMonitors.contains(identifier))
+        {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 [[nodiscard]] std::wstring GetWindowTitle(HWND hwnd)
@@ -944,6 +1650,7 @@ struct OverlayUpdate
     EffectType Type{ EffectType::SolidFill };
     EffectParameters Effect{};
     HWND ProtectedWindow{};
+    UINT RedrawIntervalMs{ EvaluationTimerPeriodMs };
 };
 
 class OverlayWindow final
@@ -1852,7 +2559,7 @@ private:
         const ULONGLONG now = GetTickCount64();
         if (!IsSameUpdate(update))
         {
-            return now - m_lastRenderTick >= 80;
+            return now - m_lastRenderTick >= std::clamp(update.RedrawIntervalMs, EvaluationIntervalMinMs, EvaluationIntervalMaxMs);
         }
 
         return now - m_lastRenderTick >= 300;
@@ -2043,11 +2750,22 @@ public:
             AppendJsonString(stream, screen.MonitorId);
             stream << L",\"DeviceName\":";
             AppendJsonString(stream, screen.DeviceName);
+            stream << L",\"WindowsDisplayNumber\":";
+            AppendJsonString(stream, screen.WindowsDisplayNumber);
+            stream << L",\"RawDeviceName\":";
+            AppendJsonString(stream, screen.RawDeviceName);
+            stream << L",\"DeviceInterfaceName\":";
+            AppendJsonString(stream, screen.DeviceInterfaceName);
+            stream << L",\"DeviceInstanceId\":";
+            AppendJsonString(stream, screen.DeviceInstanceId);
+            stream << L",\"EdidSerial\":";
+            AppendJsonString(stream, screen.EdidSerial);
             stream << L",\"Bounds\":";
             AppendRectJson(stream, screen.Bounds);
             stream << L",\"WorkArea\":";
             AppendRectJson(stream, screen.WorkArea);
             stream << L",\"IsPrimary\":" << (screen.IsPrimary ? L"true" : L"false")
+                << L",\"IsConnected\":" << (screen.IsConnected ? L"true" : L"false")
                 << L",\"TopologyGeneration\":" << screen.TopologyGeneration << L'}';
         }
         stream << L']';
@@ -2212,10 +2930,15 @@ private:
             context->Monitors->push_back(MonitorDescriptor{
                 deviceName,
                 deviceName,
+                {},
                 deviceName,
+                {},
+                {},
+                {},
                 NativeRect{ monitorInfo.rcMonitor.left, monitorInfo.rcMonitor.top, monitorInfo.rcMonitor.right, monitorInfo.rcMonitor.bottom },
                 NativeRect{ monitorInfo.rcWork.left, monitorInfo.rcWork.top, monitorInfo.rcWork.right, monitorInfo.rcWork.bottom },
                 (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
+                true,
                 context->Generation });
         }
 
@@ -2228,17 +2951,112 @@ private:
         ++m_topologyGeneration;
         EnumMonitorContext context{ &screens, m_topologyGeneration };
         EnumDisplayMonitors(nullptr, nullptr, MonitorEnumCallback, reinterpret_cast<LPARAM>(&context));
+        const std::unordered_map<std::wstring, MonitorIdentity> activeTargetsByGdiDeviceName = EnumerateActiveDisplayTargets();
+        const std::vector<MonitorIdentity> identities = EnumerateMonitorIdentities();
+
+        std::unordered_map<std::wstring, MonitorIdentity> identitiesByInterfaceName;
+        std::unordered_map<std::wstring, MonitorIdentity> identitiesByInstanceId;
+        for (const MonitorIdentity& identity : identities)
+        {
+            if (!identity.DeviceInterfaceName.empty())
+            {
+                identitiesByInterfaceName[NormalizeIdentifier(identity.DeviceInterfaceName)] = identity;
+            }
+
+            if (!identity.DeviceInstanceId.empty())
+            {
+                identitiesByInstanceId[NormalizeIdentifier(identity.DeviceInstanceId)] = identity;
+            }
+        }
 
         std::ranges::sort(screens, [](const MonitorDescriptor& first, const MonitorDescriptor& second) {
             return first.RawDeviceName < second.RawDeviceName;
             });
 
+        std::set<std::wstring> connectedIdentityKeys;
         for (size_t index = 0; index < screens.size(); ++index)
         {
             std::wstring normalizedName = std::to_wstring(index + 1);
-            screens[index].MonitorId = normalizedName;
-            screens[index].DeviceName = normalizedName;
+            MonitorIdentity identity;
+
+            const auto activeTarget = activeTargetsByGdiDeviceName.find(NormalizeIdentifier(screens[index].RawDeviceName));
+            if (activeTarget != activeTargetsByGdiDeviceName.end())
+            {
+                identity = activeTarget->second;
+            }
+
+            const auto setupIdentity = identitiesByInterfaceName.find(NormalizeIdentifier(identity.DeviceInterfaceName));
+            if (setupIdentity != identitiesByInterfaceName.end())
+            {
+                FillMissingMonitorIdentity(identity, setupIdentity->second);
+            }
+
+            const auto instanceIdentity = identitiesByInstanceId.find(NormalizeIdentifier(identity.DeviceInstanceId));
+            if (instanceIdentity != identitiesByInstanceId.end())
+            {
+                FillMissingMonitorIdentity(identity, instanceIdentity->second);
+            }
+
+            screens[index].WindowsDisplayNumber = normalizedName;
+            screens[index].DeviceInterfaceName = identity.DeviceInterfaceName;
+            screens[index].DeviceInstanceId = identity.DeviceInstanceId;
+            screens[index].EdidSerial = identity.EdidSerial;
+            screens[index].MonitorId = BuildStableMonitorId(identity, normalizedName, screens[index].RawDeviceName);
+            screens[index].DeviceName = BuildMonitorDeviceName(identity, normalizedName);
+            screens[index].IsConnected = true;
+
+            AddMonitorIdentifier(connectedIdentityKeys, screens[index].DeviceInterfaceName);
+            AddMonitorIdentifier(connectedIdentityKeys, screens[index].DeviceInstanceId);
+            AddMonitorIdentifier(connectedIdentityKeys, screens[index].EdidSerial);
+            AddMonitorIdentifier(connectedIdentityKeys, screens[index].MonitorId);
         }
+
+        std::vector<MonitorDescriptor> disconnectedScreens;
+        std::set<std::wstring> appendedDisconnectedIds;
+        for (const MonitorIdentity& identity : identities)
+        {
+            if (!HasUsableDisconnectedMonitorIdentity(identity))
+            {
+                continue;
+            }
+
+            const std::wstring interfaceKey = NormalizeIdentifier(identity.DeviceInterfaceName);
+            const std::wstring instanceKey = NormalizeIdentifier(identity.DeviceInstanceId);
+            const std::wstring edidSerialKey = NormalizeIdentifier(identity.EdidSerial);
+            if ((!interfaceKey.empty() && connectedIdentityKeys.contains(interfaceKey)) ||
+                (!instanceKey.empty() && connectedIdentityKeys.contains(instanceKey)) ||
+                (!edidSerialKey.empty() && connectedIdentityKeys.contains(edidSerialKey)))
+            {
+                continue;
+            }
+
+            const std::wstring monitorId = BuildStableMonitorId(identity, std::wstring_view{}, std::wstring_view{});
+            const std::wstring monitorIdKey = NormalizeIdentifier(monitorId);
+            if (monitorIdKey.empty() || appendedDisconnectedIds.contains(monitorIdKey))
+            {
+                continue;
+            }
+
+            appendedDisconnectedIds.insert(monitorIdKey);
+            disconnectedScreens.push_back(MonitorDescriptor{
+                monitorId,
+                BuildMonitorDeviceName(identity, std::wstring_view{}),
+                {},
+                {},
+                identity.DeviceInterfaceName,
+                identity.DeviceInstanceId,
+                identity.EdidSerial,
+                {},
+                {},
+                false,
+                false,
+                m_topologyGeneration });
+        }
+
+        std::ranges::sort(disconnectedScreens, [](const MonitorDescriptor& first, const MonitorDescriptor& second) {
+            return first.DeviceName == second.DeviceName ? first.MonitorId < second.MonitorId : first.DeviceName < second.DeviceName;
+            });
+        screens.insert(screens.end(), disconnectedScreens.begin(), disconnectedScreens.end());
 
         return screens;
     }
@@ -2307,13 +3125,75 @@ private:
         std::wstring ExecutableName{};
     };
 
-    [[nodiscard]] static std::vector<PreparedRuleMatch> BuildPreparedRuleMatches(const std::vector<AppRule>& rules)
+    [[nodiscard]] static int GetCurrentMinuteOfDay() noexcept
+    {
+        SYSTEMTIME localTime{};
+        GetLocalTime(&localTime);
+        return static_cast<int>(localTime.wHour) * 60 + static_cast<int>(localTime.wMinute);
+    }
+
+    [[nodiscard]] static bool IsMinuteInRange(int currentMinute, int startMinute, int endMinute) noexcept
+    {
+        const int current = std::clamp(currentMinute, 0, MinutesPerDay - 1);
+        const int start = std::clamp(startMinute, 0, MinutesPerDay - 1);
+        const int end = std::clamp(endMinute, 0, MinutesPerDay - 1);
+        if (start == end)
+        {
+            return true;
+        }
+
+        if (start < end)
+        {
+            return current >= start && current < end;
+        }
+
+        return current >= start || current < end;
+    }
+
+    [[nodiscard]] static bool MatchesCondition(const RuleCondition& condition, int monitorCount, int currentMinute) noexcept
+    {
+        if (!condition.IsEnabled)
+        {
+            return false;
+        }
+
+        if (condition.MinMonitorCount > 0 && monitorCount < condition.MinMonitorCount)
+        {
+            return false;
+        }
+
+        if (condition.MaxMonitorCount > 0 && monitorCount > condition.MaxMonitorCount)
+        {
+            return false;
+        }
+
+        return !condition.UseTimeRange ||
+            IsMinuteInRange(currentMinute, condition.StartMinuteOfDay, condition.EndMinuteOfDay);
+    }
+
+    [[nodiscard]] static bool IsRuleActive(const AppRule& rule, int monitorCount, int currentMinute) noexcept
+    {
+        if (!rule.IsEnabled)
+        {
+            return false;
+        }
+
+        if (MatchesCondition(rule.DeactivationCondition, monitorCount, currentMinute))
+        {
+            return false;
+        }
+
+        return !rule.ActivationCondition.IsEnabled ||
+            MatchesCondition(rule.ActivationCondition, monitorCount, currentMinute);
+    }
+
+    [[nodiscard]] static std::vector<PreparedRuleMatch> BuildPreparedRuleMatches(const std::vector<AppRule>& rules, int monitorCount, int currentMinute)
     {
         std::vector<PreparedRuleMatch> preparedRules;
         preparedRules.reserve(rules.size());
         for (const AppRule& rule : rules)
         {
-            if (!rule.IsEnabled)
+            if (!IsRuleActive(rule, monitorCount, currentMinute))
             {
                 continue;
             }
@@ -2351,7 +3231,7 @@ private:
         std::vector<MonitorDescriptor> forbiddenMonitors;
         for (const MonitorDescriptor& screen : screens)
         {
-            const bool isSelected = rule.TargetMonitors.contains(screen.MonitorId) || rule.TargetMonitors.contains(screen.RawDeviceName);
+            const bool isSelected = MatchesMonitorSelection(rule, screen);
             if ((rule.RuleListMode == ListMode::Blacklist && isSelected) || (rule.RuleListMode == ListMode::Whitelist && !isSelected))
             {
                 forbiddenMonitors.push_back(screen);
@@ -2370,8 +3250,11 @@ private:
         }
 
         const std::vector<AppRule> rules = m_rules;
-        const std::vector<PreparedRuleMatch> preparedRules = BuildPreparedRuleMatches(rules);
         const std::vector<MonitorDescriptor> screens = EnumerateMonitors();
+        const auto connectedMonitorCount = static_cast<int>(std::ranges::count_if(screens, [](const MonitorDescriptor& screen) noexcept {
+            return screen.IsConnected;
+            }));
+        const std::vector<PreparedRuleMatch> preparedRules = BuildPreparedRuleMatches(rules, connectedMonitorCount, GetCurrentMinuteOfDay());
         const std::vector<RunningWindowInfo> windows = EnumerateWindows();
         std::map<std::wstring, OverlayUpdate> overlayUpdates;
         std::vector<ProtectedWindowStatus> statuses;
@@ -2484,7 +3367,7 @@ private:
                 intersectingMonitors.push_back(screen.MonitorId);
                 std::wstringstream key;
                 key << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << L':' << rule->RuleId << L':' << screen.MonitorId;
-                overlayUpdates[key.str()] = OverlayUpdate{ intersection, rule->RuleEffectType, rule->Effect, window.Hwnd };
+                overlayUpdates[key.str()] = OverlayUpdate{ intersection, rule->RuleEffectType, rule->Effect, window.Hwnd, m_evaluationIntervalMs };
             }
 
 #ifdef _DEBUG
@@ -2576,6 +3459,12 @@ private:
 #endif
 
 public:
+    static void SetEngineInstance(ProtectionEngine* engine) noexcept
+    {
+        s_engine = engine;
+    }
+
+private:
     static ProtectionEngine* s_engine;
 };
 
@@ -2592,7 +3481,19 @@ ProtectionEngine g_engine;
     const wchar_t* solidColor,
     int opacity,
     int blurRadius,
-    int isEnabled)
+    int isEnabled,
+    int activationConditionEnabled,
+    int activationMinMonitorCount,
+    int activationMaxMonitorCount,
+    int activationUseTimeRange,
+    int activationStartMinuteOfDay,
+    int activationEndMinuteOfDay,
+    int deactivationConditionEnabled,
+    int deactivationMinMonitorCount,
+    int deactivationMaxMonitorCount,
+    int deactivationUseTimeRange,
+    int deactivationStartMinuteOfDay,
+    int deactivationEndMinuteOfDay)
 {
     AppRule rule;
     rule.RuleId = ToWide(ruleId);
@@ -2604,10 +3505,28 @@ ProtectionEngine g_engine;
     rule.Effect.Opacity = std::clamp(opacity, 0, 255);
     rule.Effect.BlurRadius = std::max(0, blurRadius);
     rule.IsEnabled = isEnabled != 0;
+    rule.ActivationCondition = RuleCondition{
+        activationConditionEnabled != 0,
+        std::clamp(activationMinMonitorCount, 0, 64),
+        std::clamp(activationMaxMonitorCount, 0, 64),
+        activationUseTimeRange != 0,
+        std::clamp(activationStartMinuteOfDay, 0, MinutesPerDay - 1),
+        std::clamp(activationEndMinuteOfDay, 0, MinutesPerDay - 1) };
+    rule.DeactivationCondition = RuleCondition{
+        deactivationConditionEnabled != 0,
+        std::clamp(deactivationMinMonitorCount, 0, 64),
+        std::clamp(deactivationMaxMonitorCount, 0, 64),
+        deactivationUseTimeRange != 0,
+        std::clamp(deactivationStartMinuteOfDay, 0, MinutesPerDay - 1),
+        std::clamp(deactivationEndMinuteOfDay, 0, MinutesPerDay - 1) };
 
     for (const std::wstring& screen : SplitPipeList(ToWide(targetMonitors)))
     {
-        rule.TargetMonitors.insert(screen);
+        const std::wstring normalizedScreen = NormalizeIdentifier(screen);
+        if (!normalizedScreen.empty())
+        {
+            rule.TargetMonitors.insert(normalizedScreen);
+        }
     }
 
     return rule;
@@ -2618,57 +3537,57 @@ BOOL APIENTRY DllMain(HMODULE, DWORD reason, LPVOID)
 {
     if (reason == DLL_PROCESS_ATTACH)
     {
-        ProtectionEngine::s_engine = &g_engine;
+        ProtectionEngine::SetEngineInstance(&g_engine);
     }
     else if (reason == DLL_PROCESS_DETACH)
     {
-        ProtectionEngine::s_engine = nullptr;
+        ProtectionEngine::SetEngineInstance(nullptr);
     }
 
     return TRUE;
 }
 
-int __stdcall MpgStart()
+[[nodiscard]] int __stdcall MpgStart()
 {
     return g_engine.Start();
 }
 
-int __stdcall MpgStop()
+[[nodiscard]] int __stdcall MpgStop()
 {
     return g_engine.Stop();
 }
 
-int __stdcall MpgSetLogCallback(MpgLogCallback callback)
+[[nodiscard]] int __stdcall MpgSetLogCallback(MpgLogCallback callback)
 {
     g_log.SetCallback(callback);
     return 0;
 }
 
-int __stdcall MpgSetProtectionEnabled(int isEnabled)
+[[nodiscard]] int __stdcall MpgSetProtectionEnabled(int isEnabled)
 {
     g_engine.SetProtectionEnabled(isEnabled != 0);
     return 0;
 }
 
-int __stdcall MpgSetEvaluationInterval(int intervalMs)
+[[nodiscard]] int __stdcall MpgSetEvaluationInterval(int intervalMs)
 {
     g_engine.SetEvaluationInterval(intervalMs);
     return 0;
 }
 
-int __stdcall MpgSetIntegrityFilter(int filter)
+[[nodiscard]] int __stdcall MpgSetIntegrityFilter(int filter)
 {
     g_engine.SetIntegrityFilter(filter);
     return 0;
 }
 
-int __stdcall MpgClearRules()
+[[nodiscard]] int __stdcall MpgClearRules()
 {
     g_engine.ClearRules();
     return 0;
 }
 
-int __stdcall MpgAddRule(
+[[nodiscard]] int __stdcall MpgAddRule(
     const wchar_t* ruleId,
     const wchar_t* displayName,
     const wchar_t* executablePath,
@@ -2678,29 +3597,63 @@ int __stdcall MpgAddRule(
     const wchar_t* solidColor,
     int opacity,
     int blurRadius,
-    int isEnabled)
+    int isEnabled,
+    int activationConditionEnabled,
+    int activationMinMonitorCount,
+    int activationMaxMonitorCount,
+    int activationUseTimeRange,
+    int activationStartMinuteOfDay,
+    int activationEndMinuteOfDay,
+    int deactivationConditionEnabled,
+    int deactivationMinMonitorCount,
+    int deactivationMaxMonitorCount,
+    int deactivationUseTimeRange,
+    int deactivationStartMinuteOfDay,
+    int deactivationEndMinuteOfDay)
 {
-    g_engine.AddRule(CreateRule(ruleId, displayName, executablePath, listMode, targetMonitors, effectType, solidColor, opacity, blurRadius, isEnabled));
+    g_engine.AddRule(CreateRule(
+        ruleId,
+        displayName,
+        executablePath,
+        listMode,
+        targetMonitors,
+        effectType,
+        solidColor,
+        opacity,
+        blurRadius,
+        isEnabled,
+        activationConditionEnabled,
+        activationMinMonitorCount,
+        activationMaxMonitorCount,
+        activationUseTimeRange,
+        activationStartMinuteOfDay,
+        activationEndMinuteOfDay,
+        deactivationConditionEnabled,
+        deactivationMinMonitorCount,
+        deactivationMaxMonitorCount,
+        deactivationUseTimeRange,
+        deactivationStartMinuteOfDay,
+        deactivationEndMinuteOfDay));
     return 0;
 }
 
-int __stdcall MpgRequestEvaluation()
+[[nodiscard]] int __stdcall MpgRequestEvaluation()
 {
     g_engine.RequestEvaluation();
     return 0;
 }
 
-wchar_t* __stdcall MpgGetRunningWindowsJson()
+[[nodiscard]] wchar_t* __stdcall MpgGetRunningWindowsJson()
 {
     return AllocateString(g_engine.GetRunningWindowsJson());
 }
 
-wchar_t* __stdcall MpgGetMonitorsJson()
+[[nodiscard]] wchar_t* __stdcall MpgGetMonitorsJson()
 {
     return AllocateString(g_engine.GetMonitorsJson());
 }
 
-wchar_t* __stdcall MpgGetSnapshotJson()
+[[nodiscard]] wchar_t* __stdcall MpgGetSnapshotJson()
 {
     return AllocateString(g_engine.GetSnapshotJson());
 }

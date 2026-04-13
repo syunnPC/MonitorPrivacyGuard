@@ -15,7 +15,7 @@ public sealed partial class LogPage : Page
 
     private GuardLogLevel? _levelFilter;
     private string? _moduleFilter;
-    private bool _isInitialized;
+    private readonly bool _isInitialized;
 
     public LogPage()
     {
@@ -26,16 +26,16 @@ public sealed partial class LogPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        ServiceLocator.Log.EntryWritten += Log_EntryWritten;
+        ServiceLocator.Log.EntryWritten += LogEntryWritten;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        ServiceLocator.Log.EntryWritten -= Log_EntryWritten;
+        ServiceLocator.Log.EntryWritten -= LogEntryWritten;
     }
 
-    private void Log_EntryWritten(object? sender, GuardLogEntry entry)
+    private void LogEntryWritten(object? sender, GuardLogEntry entry)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -64,8 +64,10 @@ public sealed partial class LogPage : Page
         });
     }
 
-    private void LevelFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void LevelFilterComboBoxSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (!_isInitialized)
         {
             return;
@@ -84,8 +86,10 @@ public sealed partial class LogPage : Page
         ApplyFilter();
     }
 
-    private void ModuleFilterComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ModuleFilterComboBoxSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (!_isInitialized)
         {
             return;
@@ -107,8 +111,10 @@ public sealed partial class LogPage : Page
         ApplyFilter();
     }
 
-    private void ClearLogButton_Click(object sender, RoutedEventArgs e)
+    private void ClearLogButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         _allEntries.Clear();
         LogListView.Items.Clear();
     }
@@ -142,3 +148,4 @@ public sealed partial class LogPage : Page
         }
     }
 }
+

@@ -25,7 +25,7 @@
                 x:Uid="MonitorsPage_Title"
                 FontSize="28"
                 FontWeight="SemiBold" />
-            <Button Grid.Column="1" Click="RefreshButton_Click">
+            <Button Grid.Column="1" Click="RefreshButtonClick">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <FontIcon
                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -60,8 +60,8 @@
                     Grid.Row="1"
                     Height="180"
                     HorizontalAlignment="Stretch"
-                    Loaded="MonitorMapCanvas_Loaded"
-                    SizeChanged="MonitorMapCanvas_SizeChanged" />
+                    Loaded="MonitorMapCanvasLoaded"
+                    SizeChanged="MonitorMapCanvasSizeChanged" />
             </Grid>
         </Border>
 
@@ -90,12 +90,43 @@
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 Glyph="&#xE7F4;" />
 
-                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                <TextBlock FontSize="16" FontWeight="SemiBold" Text="{x:Bind DeviceName}" />
+                            <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                                <StackPanel Spacing="4">
+                                    <TextBlock
+                                        x:Uid="MonitorsPage_MonitorNameLabel"
+                                        FontSize="12"
+                                        FontWeight="SemiBold"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <Grid ColumnSpacing="8" HorizontalAlignment="Left">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="360" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox
+                                            x:Uid="MonitorsPage_MonitorNameTextBox"
+                                            MinWidth="260"
+                                            FontSize="16"
+                                            FontWeight="SemiBold"
+                                            KeyDown="MonitorNameTextBoxKeyDown"
+                                            LostFocus="MonitorNameTextBoxLostFocus"
+                                            Text="{x:Bind DeviceName, Mode=OneTime}" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Click="MonitorNameSaveButtonClick"
+                                            Style="{ThemeResource AccentButtonStyle}">
+                                            <TextBlock x:Uid="MonitorsPage_SaveMonitorNameButtonText" />
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
                                 <TextBlock
                                     FontSize="13"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                     Text="{x:Bind DisplayText}" />
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                    Text="{x:Bind IdentityText}"
+                                    TextWrapping="WrapWholeWords" />
                             </StackPanel>
 
                             <Border
@@ -114,3 +145,4 @@
         </ListView>
     </Grid>
 </Page>
+

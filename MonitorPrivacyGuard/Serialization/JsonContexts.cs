@@ -7,6 +7,7 @@ namespace MonitorPrivacyGuard.Serialization;
 
 [JsonSourceGenerationOptions(WriteIndented = true)]
 [JsonSerializable(typeof(GuardConfiguration))]
+[JsonSerializable(typeof(ElevatedOverlaySnapshotDto))]
 internal sealed partial class ConfigJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]

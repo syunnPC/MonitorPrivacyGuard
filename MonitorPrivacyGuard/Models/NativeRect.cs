@@ -5,24 +5,16 @@ using System.Text.Json.Serialization;
 namespace MonitorPrivacyGuard.Models;
 
 [StructLayout(LayoutKind.Sequential)]
-public readonly struct NativeRect : IEquatable<NativeRect>
+[method: JsonConstructor]
+public readonly struct NativeRect(int left, int top, int right, int bottom) : IEquatable<NativeRect>
 {
-    [JsonConstructor]
-    public NativeRect(int left, int top, int right, int bottom)
-    {
-        Left = left;
-        Top = top;
-        Right = right;
-        Bottom = bottom;
-    }
+    public int Left { get; } = left;
 
-    public int Left { get; }
+    public int Top { get; } = top;
 
-    public int Top { get; }
+    public int Right { get; } = right;
 
-    public int Right { get; }
-
-    public int Bottom { get; }
+    public int Bottom { get; } = bottom;
 
     public int Width => Math.Max(0, Right - Left);
 

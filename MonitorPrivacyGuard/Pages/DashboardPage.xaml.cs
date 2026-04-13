@@ -31,13 +31,13 @@ public sealed partial class DashboardPage : Page
             _isLoading = false;
         }
 
-        ServiceLocator.Engine.SnapshotUpdated += Engine_SnapshotUpdated;
+        ServiceLocator.Engine.SnapshotUpdated += EngineSnapshotUpdated;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        ServiceLocator.Engine.SnapshotUpdated -= Engine_SnapshotUpdated;
+        ServiceLocator.Engine.SnapshotUpdated -= EngineSnapshotUpdated;
     }
 
     public void UpdateFromSnapshot(EngineSnapshot snapshot)
@@ -50,13 +50,15 @@ public sealed partial class DashboardPage : Page
         LastErrorBar.Message = snapshot.LastError ?? string.Empty;
     }
 
-    private void Engine_SnapshotUpdated(object? sender, EngineSnapshot snapshot)
+    private void EngineSnapshotUpdated(object? sender, EngineSnapshot snapshot)
     {
         DispatcherQueue.TryEnqueue(() => UpdateFromSnapshot(snapshot));
     }
 
-    private void ProtectionToggle_Toggled(object sender, RoutedEventArgs e)
+    private void ProtectionToggleToggled(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         if (_isLoading)
         {
             return;
@@ -67,19 +69,25 @@ public sealed partial class DashboardPage : Page
         UpdateProtectionStatusText();
     }
 
-    private void EvaluateButton_Click(object sender, RoutedEventArgs e)
+    private void EvaluateButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         ServiceLocator.Engine.RequestEvaluation();
     }
 
-    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    private void SaveButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         ServiceLocator.SaveConfiguration();
         ServiceLocator.Log.Info("UI", LocalizedResources.GetString("Dashboard.Log.SettingsSaved"));
     }
 
-    private void RefreshButton_Click(object sender, RoutedEventArgs e)
+    private void RefreshButtonClick(object sender, RoutedEventArgs e)
     {
+        _ = sender;
+        _ = e;
         ServiceLocator.Configuration = ServiceLocator.ConfigurationStore.Load();
 
         _isLoading = true;
@@ -104,3 +112,4 @@ public sealed partial class DashboardPage : Page
             : LocalizedResources.GetString("Dashboard.ProtectionStatus.Stopped");
     }
 }
+

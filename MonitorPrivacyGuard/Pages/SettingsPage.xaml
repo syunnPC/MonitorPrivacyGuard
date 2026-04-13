@@ -43,7 +43,7 @@
                             x:Name="StartWithWindowsToggle"
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            Toggled="StartupToggle_Toggled" />
+                            Toggled="StartupToggleToggled" />
                     </Grid>
 
                     <Grid ColumnSpacing="16">
@@ -63,7 +63,7 @@
                             x:Name="StartMinimizedToggle"
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            Toggled="StartupToggle_Toggled" />
+                            Toggled="StartupToggleToggled" />
                     </Grid>
 
                     <Grid ColumnSpacing="16">
@@ -84,7 +84,7 @@
                             x:Name="RunElevatedToggle"
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            Toggled="RunElevatedToggle_Toggled" />
+                            Toggled="RunElevatedToggleToggled" />
                     </Grid>
 
                     <Grid ColumnSpacing="16">
@@ -104,7 +104,7 @@
                             x:Name="CloseBehaviorComboBox"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
-                            SelectionChanged="CloseBehaviorComboBox_SelectionChanged">
+                            SelectionChanged="CloseBehaviorComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorAskItem" />
                             <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorMinimizeItem" />
                             <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorExitItem" />
@@ -128,7 +128,7 @@
                             x:Name="ThemeModeComboBox"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
-                            SelectionChanged="ThemeModeComboBox_SelectionChanged">
+                            SelectionChanged="ThemeModeComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_ThemeModeSystemItem" />
                             <ComboBoxItem x:Uid="SettingsPage_ThemeModeDarkItem" />
                             <ComboBoxItem x:Uid="SettingsPage_ThemeModeLightItem" />
@@ -152,7 +152,7 @@
                             x:Name="LanguageComboBox"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
-                            SelectionChanged="LanguageComboBox_SelectionChanged">
+                            SelectionChanged="LanguageComboBoxSelectionChanged">
                             <ComboBoxItem x:Uid="SettingsPage_LanguageJapaneseItem" />
                             <ComboBoxItem x:Uid="SettingsPage_LanguageEnglishItem" />
                         </ComboBox>
@@ -171,17 +171,17 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
-                        <ComboBox
-                            x:Name="TrackingSpeedComboBox"
+                        <NumberBox
+                            x:Name="TrackingTickRateNumberBox"
+                            x:Uid="SettingsPage_TrackingTickRateNumberBox"
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
-                            SelectionChanged="TrackingSpeedComboBox_SelectionChanged">
-                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedFastestItem" />
-                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedFastItem" />
-                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedNormalItem" />
-                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedPowerSavingItem" />
-                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedLowLoadItem" />
-                        </ComboBox>
+                            LargeChange="10"
+                            Maximum="100"
+                            Minimum="0.5"
+                            SmallChange="1"
+                            SpinButtonPlacementMode="Inline"
+                            ValueChanged="TrackingTickRateNumberBoxValueChanged" />
                     </Grid>
                 </StackPanel>
             </Border>
@@ -195,3 +195,4 @@
         </StackPanel>
     </ScrollViewer>
 </Page>
+

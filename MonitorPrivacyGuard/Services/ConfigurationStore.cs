@@ -64,7 +64,7 @@ public sealed class ConfigurationStore
         try
         {
             string json = File.ReadAllText(_settingsPath);
-            return JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration();
+            return NormalizeConfiguration(JsonSerializer.Deserialize(json, ConfigJsonContext.Default.GuardConfiguration) ?? new GuardConfiguration());
         }
         catch (JsonException exception)
         {
@@ -81,6 +81,7 @@ public sealed class ConfigurationStore
 
     private void SaveCore(GuardConfiguration configuration)
     {
+        NormalizeConfiguration(configuration);
         string json = JsonSerializer.Serialize(configuration, ConfigJsonContext.Default.GuardConfiguration);
         string temporaryPath = Path.Combine(_settingsDirectory, $"settings.{Guid.NewGuid():N}.tmp");
 
@@ -116,6 +117,22 @@ public sealed class ConfigurationStore
         {
             _log.Warning("Config", $"壊れた設定ファイルのバックアップに失敗しました: {exception.Message}");
         }
+    }
+
+    private static GuardConfiguration NormalizeConfiguration(GuardConfiguration configuration)
+    {
+        configuration.MonitorNames ??= [];
+        configuration.Rules ??= [];
+        foreach (AppRule rule in configuration.Rules)
+        {
+            rule.TargetMonitors ??= [];
+            rule.EffectParameters ??= new EffectParameters();
+            rule.ActivationCondition ??= new RuleCondition();
+            rule.DeactivationCondition ??= new RuleCondition();
+        }
+
+        configuration.MonitorNames.RemoveAll(mapping => string.IsNullOrWhiteSpace(mapping.MonitorId));
+        return configuration;
     }
 
     private T RunWithSettingsLock<T>(Func<T> action)

@@ -178,6 +178,30 @@
   <data name="RulesPage_PrimaryMonitorBadgeText.Text" xml:space="preserve">
     <value>メイン</value>
   </data>
+  <data name="RulesPage_ConditionsTitle.Text" xml:space="preserve">
+    <value>有効化 / 無効化条件</value>
+  </data>
+  <data name="RulesPage_ActivationConditionToggle.Header" xml:space="preserve">
+    <value>条件を満たすと有効化</value>
+  </data>
+  <data name="RulesPage_DeactivationConditionToggle.Header" xml:space="preserve">
+    <value>条件を満たすと無効化</value>
+  </data>
+  <data name="RulesPage_MinMonitorNumberBox.Header" xml:space="preserve">
+    <value>最小モニター数</value>
+  </data>
+  <data name="RulesPage_MaxMonitorNumberBox.Header" xml:space="preserve">
+    <value>最大モニター数</value>
+  </data>
+  <data name="RulesPage_TimeRangeCheckBox.Content" xml:space="preserve">
+    <value>時間帯を使う</value>
+  </data>
+  <data name="RulesPage_StartTimePicker.Header" xml:space="preserve">
+    <value>開始</value>
+  </data>
+  <data name="RulesPage_EndTimePicker.Header" xml:space="preserve">
+    <value>終了</value>
+  </data>
   <data name="RulesPage_ApplyRuleButtonText.Text" xml:space="preserve">
     <value>ルールを適用</value>
   </data>
@@ -192,6 +216,15 @@
   </data>
   <data name="Rules.Log.ExecutablePathMissing" xml:space="preserve">
     <value>実行ファイルが指定されていません</value>
+  </data>
+  <data name="Rules.Warning.Title" xml:space="preserve">
+    <value>条件の警告</value>
+  </data>
+  <data name="Rules.Warning.ConditionConflictMessage" xml:space="preserve">
+    <value>有効化条件と無効化条件が同時に成立する可能性があります。重なった状態では無効化条件が優先されます。</value>
+  </data>
+  <data name="Rules.Log.ConditionConflictFormat" xml:space="preserve">
+    <value>有効化条件と無効化条件が競合する可能性があるルールを保存しました: {0}</value>
   </data>
   <data name="Rules.OpacityLabelFormat" xml:space="preserve">
     <value>不透明度: {0}</value>
@@ -230,8 +263,23 @@
   <data name="MonitorsPage_PrimaryBadgeText.Text" xml:space="preserve">
     <value>メイン</value>
   </data>
+  <data name="MonitorsPage_MonitorNameLabel.Text" xml:space="preserve">
+    <value>表示名</value>
+  </data>
+  <data name="MonitorsPage_MonitorNameTextBox.PlaceholderText" xml:space="preserve">
+    <value>このモニターの名前</value>
+  </data>
+  <data name="MonitorsPage_SaveMonitorNameButtonText.Text" xml:space="preserve">
+    <value>保存</value>
+  </data>
   <data name="Monitors.PrimaryMarker" xml:space="preserve">
     <value>★ プライマリ</value>
+  </data>
+  <data name="Monitors.Disconnected" xml:space="preserve">
+    <value>未接続</value>
+  </data>
+  <data name="Monitors.WindowsDisplayNumberFormat" xml:space="preserve">
+    <value>Windows #{0}</value>
   </data>
 
   <data name="StatusPage_Title.Text" xml:space="preserve">
@@ -354,25 +402,13 @@
     <value>English</value>
   </data>
   <data name="SettingsPage_TrackingSpeedTitle.Text" xml:space="preserve">
-    <value>追従スピード</value>
+    <value>追従ティックレート</value>
   </data>
   <data name="SettingsPage_TrackingSpeedDescription.Text" xml:space="preserve">
-    <value>ウィンドウ移動/サイズ変更への追従間隔を選択します。</value>
+    <value>ウィンドウ移動/サイズ変更を評価する頻度を Hz で指定します。</value>
   </data>
-  <data name="SettingsPage_TrackingSpeedFastestItem.Content" xml:space="preserve">
-    <value>最速 (100ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedFastItem.Content" xml:space="preserve">
-    <value>高速 (150ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedNormalItem.Content" xml:space="preserve">
-    <value>標準 (250ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedPowerSavingItem.Content" xml:space="preserve">
-    <value>省電力 (500ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedLowLoadItem.Content" xml:space="preserve">
-    <value>低負荷 (1000ms)</value>
+  <data name="SettingsPage_TrackingTickRateNumberBox.PlaceholderText" xml:space="preserve">
+    <value>例: 30</value>
   </data>
   <data name="SettingsPage_SettingsInfoBar.Title" xml:space="preserve">
     <value>設定を保存しました</value>

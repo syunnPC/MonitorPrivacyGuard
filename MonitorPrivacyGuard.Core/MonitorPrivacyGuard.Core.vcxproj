@@ -253,7 +253,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClInclude Include="MonitorPrivacyGuard.Core.h" />
+    <ClInclude Include="MonitorPrivacyGuard.Core.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="MonitorPrivacyGuard.Core.cpp" />

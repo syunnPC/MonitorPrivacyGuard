@@ -37,8 +37,8 @@ namespace MonitorPrivacyGuard
         public App()
         {
             InitializeComponent();
-            UnhandledException += App_UnhandledException;
-            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            UnhandledException += AppUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomainUnhandledException;
         }
 
         /// <summary>
@@ -175,12 +175,12 @@ namespace MonitorPrivacyGuard
             }
         }
 
-        private static void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+        private static void AppUnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             WriteCrashLog(e.Exception);
         }
 
-        private static void CurrentDomain_UnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+        private static void CurrentDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
         {
             if (e.ExceptionObject is Exception exception)
             {
@@ -199,3 +199,4 @@ namespace MonitorPrivacyGuard
         }
     }
 }
+

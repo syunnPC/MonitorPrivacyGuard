@@ -21,6 +21,7 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
     private readonly GuardLogService _log = new();
     private readonly ConfigurationStore _configurationStore;
     private readonly NativeProtectionEngine _engine;
+    private readonly ElevatedOverlaySnapshotStore _snapshotStore;
     private readonly Timer _configurationTimer;
     private readonly Timer _parentTimer;
     private readonly DispatcherQueue _dispatcherQueue;
@@ -43,6 +44,7 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
         _shutdownEventName = shutdownEventName;
         _configurationStore = new ConfigurationStore(_log);
         _engine = new NativeProtectionEngine(_log, NativeIntegrityFilter.HighOrHigher);
+        _snapshotStore = new ElevatedOverlaySnapshotStore(_log);
         _configurationTimer = new Timer(_ => ReloadConfiguration(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _parentTimer = new Timer(_ => ExitIfParentClosed(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
@@ -95,6 +97,7 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
     public void Start()
     {
         GuardConfiguration configuration = _configurationStore.Load();
+        _engine.SnapshotUpdated += EngineSnapshotUpdated;
         _engine.Start(configuration);
         StartShutdownEventWatcher();
         _configurationTimer.Change(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
@@ -116,8 +119,15 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
         _shutdownEvent = null;
         _configurationTimer.Dispose();
         _parentTimer.Dispose();
+        _engine.SnapshotUpdated -= EngineSnapshotUpdated;
         _engine.Dispose();
+        _snapshotStore.Delete(_parentProcessId);
         _log.Info("ElevatedHelper", "高整合性プロセス用オーバーレイヘルパーを停止しました");
+    }
+
+    private void EngineSnapshotUpdated(object? sender, EngineSnapshot snapshot)
+    {
+        _snapshotStore.Save(_parentProcessId, snapshot);
     }
 
     private void ReloadConfiguration()
@@ -221,3 +231,4 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
         }
     }
 }
+

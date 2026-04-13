@@ -15,16 +15,16 @@ public sealed partial class StatusPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        ServiceLocator.Engine.SnapshotUpdated += Engine_SnapshotUpdated;
+        ServiceLocator.Engine.SnapshotUpdated += EngineSnapshotUpdated;
     }
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
-        ServiceLocator.Engine.SnapshotUpdated -= Engine_SnapshotUpdated;
+        ServiceLocator.Engine.SnapshotUpdated -= EngineSnapshotUpdated;
     }
 
-    private void Engine_SnapshotUpdated(object? sender, EngineSnapshot snapshot)
+    private void EngineSnapshotUpdated(object? sender, EngineSnapshot snapshot)
     {
         DispatcherQueue.TryEnqueue(() =>
         {
@@ -34,3 +34,4 @@ public sealed partial class StatusPage : Page
         });
     }
 }
+

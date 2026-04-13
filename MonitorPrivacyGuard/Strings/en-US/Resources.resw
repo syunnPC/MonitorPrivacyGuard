@@ -178,6 +178,30 @@
   <data name="RulesPage_PrimaryMonitorBadgeText.Text" xml:space="preserve">
     <value>Primary</value>
   </data>
+  <data name="RulesPage_ConditionsTitle.Text" xml:space="preserve">
+    <value>Activation / deactivation conditions</value>
+  </data>
+  <data name="RulesPage_ActivationConditionToggle.Header" xml:space="preserve">
+    <value>Activate when conditions match</value>
+  </data>
+  <data name="RulesPage_DeactivationConditionToggle.Header" xml:space="preserve">
+    <value>Deactivate when conditions match</value>
+  </data>
+  <data name="RulesPage_MinMonitorNumberBox.Header" xml:space="preserve">
+    <value>Minimum monitors</value>
+  </data>
+  <data name="RulesPage_MaxMonitorNumberBox.Header" xml:space="preserve">
+    <value>Maximum monitors</value>
+  </data>
+  <data name="RulesPage_TimeRangeCheckBox.Content" xml:space="preserve">
+    <value>Use time range</value>
+  </data>
+  <data name="RulesPage_StartTimePicker.Header" xml:space="preserve">
+    <value>Start</value>
+  </data>
+  <data name="RulesPage_EndTimePicker.Header" xml:space="preserve">
+    <value>End</value>
+  </data>
   <data name="RulesPage_ApplyRuleButtonText.Text" xml:space="preserve">
     <value>Apply rule</value>
   </data>
@@ -192,6 +216,15 @@
   </data>
   <data name="Rules.Log.ExecutablePathMissing" xml:space="preserve">
     <value>Executable path is not specified.</value>
+  </data>
+  <data name="Rules.Warning.Title" xml:space="preserve">
+    <value>Condition warning</value>
+  </data>
+  <data name="Rules.Warning.ConditionConflictMessage" xml:space="preserve">
+    <value>Activation and deactivation conditions can match at the same time. Deactivation is applied first in the overlap.</value>
+  </data>
+  <data name="Rules.Log.ConditionConflictFormat" xml:space="preserve">
+    <value>Saved a rule with activation/deactivation conditions that can conflict: {0}</value>
   </data>
   <data name="Rules.OpacityLabelFormat" xml:space="preserve">
     <value>Opacity: {0}</value>
@@ -230,8 +263,23 @@
   <data name="MonitorsPage_PrimaryBadgeText.Text" xml:space="preserve">
     <value>Primary</value>
   </data>
+  <data name="MonitorsPage_MonitorNameLabel.Text" xml:space="preserve">
+    <value>Display name</value>
+  </data>
+  <data name="MonitorsPage_MonitorNameTextBox.PlaceholderText" xml:space="preserve">
+    <value>Name for this monitor</value>
+  </data>
+  <data name="MonitorsPage_SaveMonitorNameButtonText.Text" xml:space="preserve">
+    <value>Save</value>
+  </data>
   <data name="Monitors.PrimaryMarker" xml:space="preserve">
     <value>★ Primary</value>
+  </data>
+  <data name="Monitors.Disconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="Monitors.WindowsDisplayNumberFormat" xml:space="preserve">
+    <value>Windows #{0}</value>
   </data>
 
   <data name="StatusPage_Title.Text" xml:space="preserve">
@@ -354,25 +402,13 @@
     <value>English</value>
   </data>
   <data name="SettingsPage_TrackingSpeedTitle.Text" xml:space="preserve">
-    <value>Tracking speed</value>
+    <value>Tracking tick rate</value>
   </data>
   <data name="SettingsPage_TrackingSpeedDescription.Text" xml:space="preserve">
-    <value>Choose the update interval for window move/resize tracking.</value>
+    <value>Set how often window move/resize tracking is evaluated, in Hz.</value>
   </data>
-  <data name="SettingsPage_TrackingSpeedFastestItem.Content" xml:space="preserve">
-    <value>Fastest (100ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedFastItem.Content" xml:space="preserve">
-    <value>Fast (150ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedNormalItem.Content" xml:space="preserve">
-    <value>Normal (250ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedPowerSavingItem.Content" xml:space="preserve">
-    <value>Power saving (500ms)</value>
-  </data>
-  <data name="SettingsPage_TrackingSpeedLowLoadItem.Content" xml:space="preserve">
-    <value>Low load (1000ms)</value>
+  <data name="SettingsPage_TrackingTickRateNumberBox.PlaceholderText" xml:space="preserve">
+    <value>e.g. 30</value>
   </data>
   <data name="SettingsPage_SettingsInfoBar.Title" xml:space="preserve">
     <value>Settings saved</value>

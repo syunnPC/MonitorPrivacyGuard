@@ -140,7 +140,7 @@
                         x:Name="ProtectionToggle"
                         Grid.Column="1"
                         VerticalAlignment="Center"
-                        Toggled="ProtectionToggle_Toggled" />
+                        Toggled="ProtectionToggleToggled" />
                 </Grid>
             </Border>
 
@@ -157,7 +157,7 @@
                         FontSize="18"
                         FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                        <Button Click="EvaluateButton_Click" Style="{ThemeResource AccentButtonStyle}">
+                        <Button Click="EvaluateButtonClick" Style="{ThemeResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -166,7 +166,7 @@
                                 <TextBlock x:Uid="DashboardPage_EvaluateButtonText" />
                             </StackPanel>
                         </Button>
-                        <Button Click="SaveButton_Click">
+                        <Button Click="SaveButtonClick">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -175,7 +175,7 @@
                                 <TextBlock x:Uid="DashboardPage_SaveButtonText" />
                             </StackPanel>
                         </Button>
-                        <Button Click="RefreshButton_Click">
+                        <Button Click="RefreshButtonClick">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <FontIcon
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -198,3 +198,4 @@
         </StackPanel>
     </ScrollViewer>
 </Page>
+

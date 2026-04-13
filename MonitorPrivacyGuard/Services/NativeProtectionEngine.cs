@@ -12,6 +12,9 @@ namespace MonitorPrivacyGuard.Services;
 
 public sealed class NativeProtectionEngine : IDisposable
 {
+    private const int TrackingIntervalMinMs = 10;
+    private const int TrackingIntervalMaxMs = 2000;
+
     private readonly GuardLogService _log;
     private readonly Timer _snapshotTimer;
     private readonly NativeLogCallback _logCallback;
@@ -28,6 +31,8 @@ public sealed class NativeProtectionEngine : IDisposable
     }
 
     public event EventHandler<EngineSnapshot>? SnapshotUpdated;
+
+    public Func<EngineSnapshot?>? AdditionalSnapshotProvider { get; set; }
 
     public void Start(GuardConfiguration configuration)
     {
@@ -49,7 +54,7 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         CheckResult(NativeMethods.MpgSetProtectionEnabled(configuration.ProtectionEnabled ? 1 : 0), "保護状態の更新に失敗しました");
-        int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, 80, 2000);
+        int trackingIntervalMs = Math.Clamp(configuration.TrackingIntervalMs, TrackingIntervalMinMs, TrackingIntervalMaxMs);
         CheckResult(NativeMethods.MpgSetEvaluationInterval(trackingIntervalMs), "追従更新間隔の更新に失敗しました");
         CheckResult(NativeMethods.MpgSetIntegrityFilter((int)_integrityFilter), "整合性フィルターの更新に失敗しました");
         CheckResult(NativeMethods.MpgClearRules(), "Core ルールのクリアに失敗しました");
@@ -73,7 +78,19 @@ public sealed class NativeProtectionEngine : IDisposable
                     rule.EffectParameters.SolidColor,
                     rule.EffectParameters.Opacity,
                     rule.EffectParameters.BlurRadius,
-                    rule.Enabled ? 1 : 0),
+                    rule.Enabled ? 1 : 0,
+                    rule.ActivationCondition.Enabled ? 1 : 0,
+                    rule.ActivationCondition.MinMonitorCount,
+                    rule.ActivationCondition.MaxMonitorCount,
+                    rule.ActivationCondition.UseTimeRange ? 1 : 0,
+                    rule.ActivationCondition.StartMinuteOfDay,
+                    rule.ActivationCondition.EndMinuteOfDay,
+                    rule.DeactivationCondition.Enabled ? 1 : 0,
+                    rule.DeactivationCondition.MinMonitorCount,
+                    rule.DeactivationCondition.MaxMonitorCount,
+                    rule.DeactivationCondition.UseTimeRange ? 1 : 0,
+                    rule.DeactivationCondition.StartMinuteOfDay,
+                    rule.DeactivationCondition.EndMinuteOfDay),
                 $"Core ルールの追加に失敗しました: {rule.DisplayName}");
         }
 
@@ -118,9 +135,16 @@ public sealed class NativeProtectionEngine : IDisposable
             .Select(monitor => new MonitorDescriptor(
                 monitor.MonitorId ?? string.Empty,
                 monitor.DeviceName ?? string.Empty,
+                monitor.DeviceName ?? string.Empty,
+                monitor.WindowsDisplayNumber ?? string.Empty,
+                monitor.RawDeviceName ?? string.Empty,
+                monitor.DeviceInterfaceName ?? string.Empty,
+                monitor.DeviceInstanceId ?? string.Empty,
+                monitor.EdidSerial ?? string.Empty,
                 monitor.Bounds,
                 monitor.WorkArea,
                 monitor.IsPrimary,
+                monitor.IsConnected,
                 monitor.TopologyGeneration))
             .ToList() ?? [];
 
@@ -164,7 +188,7 @@ public sealed class NativeProtectionEngine : IDisposable
                 snapshot.TrackedWindowCount,
                 snapshot.OverlayCount,
                 string.IsNullOrWhiteSpace(snapshot.LastError) ? null : snapshot.LastError,
-                snapshot.Windows.Select(window => new ProtectedWindowStatus(
+                [.. snapshot.Windows.Select(window => new ProtectedWindowStatus(
                     window.RuleId ?? string.Empty,
                     window.ProcessId,
                     new IntPtr(window.Hwnd),
@@ -172,7 +196,13 @@ public sealed class NativeProtectionEngine : IDisposable
                     window.CurrentBounds,
                     window.IntersectingMonitors,
                     ToManagedEffectType(window.EffectType),
-                    DateTimeOffset.Now)).ToList());
+                    DateTimeOffset.Now))]);
+
+            EngineSnapshot? additionalSnapshot = AdditionalSnapshotProvider?.Invoke();
+            if (additionalSnapshot is not null)
+            {
+                managedSnapshot = MergeSnapshots(managedSnapshot, additionalSnapshot);
+            }
 
             SnapshotUpdated?.Invoke(this, managedSnapshot);
         }
@@ -266,6 +296,34 @@ public sealed class NativeProtectionEngine : IDisposable
         };
     }
 
+    private static EngineSnapshot MergeSnapshots(EngineSnapshot primary, EngineSnapshot additional)
+    {
+        List<ProtectedWindowStatus> windows = [.. primary.Windows, .. additional.Windows];
+
+        string? lastError = CombineLastErrors(primary.LastError, additional.LastError);
+        return new EngineSnapshot(
+            Math.Max(primary.RuleCount, additional.RuleCount),
+            primary.TrackedWindowCount + additional.TrackedWindowCount,
+            primary.OverlayCount + additional.OverlayCount,
+            lastError,
+            windows);
+    }
+
+    private static string? CombineLastErrors(string? primary, string? additional)
+    {
+        if (string.IsNullOrWhiteSpace(primary))
+        {
+            return string.IsNullOrWhiteSpace(additional) ? null : additional;
+        }
+
+        if (string.IsNullOrWhiteSpace(additional))
+        {
+            return primary;
+        }
+
+        return $"{primary}{Environment.NewLine}{additional}";
+    }
+
     private static void CheckResult(int result, string message)
     {
         if (result != 0)
@@ -323,7 +381,19 @@ public sealed class NativeProtectionEngine : IDisposable
             string solidColor,
             int opacity,
             int blurRadius,
-            int isEnabled);
+            int isEnabled,
+            int activationConditionEnabled,
+            int activationMinMonitorCount,
+            int activationMaxMonitorCount,
+            int activationUseTimeRange,
+            int activationStartMinuteOfDay,
+            int activationEndMinuteOfDay,
+            int deactivationConditionEnabled,
+            int deactivationMinMonitorCount,
+            int deactivationMaxMonitorCount,
+            int deactivationUseTimeRange,
+            int deactivationStartMinuteOfDay,
+            int deactivationEndMinuteOfDay);
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern int MpgRequestEvaluation();
