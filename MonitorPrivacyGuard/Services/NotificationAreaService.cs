@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Linq;
 using System.Runtime.InteropServices;
 using MonitorPrivacyGuard.Models;
 
@@ -103,32 +102,35 @@ public sealed class NotificationAreaService : IDisposable
 
     public event EventHandler? ExitRequested;
 
-    public void SetProtectionEnabled(bool isEnabled)
-    {
-        _isProtectionEnabled = isEnabled;
-        ModifyIcon();
-    }
-
     public void SetConfiguration(GuardConfiguration configuration)
     {
         _isProtectionEnabled = configuration.ProtectionEnabled;
-        _rules = configuration.Rules
-            .Select(rule => new TrayRuleItem(
+        List<TrayRuleItem> trayRules = new(configuration.Rules.Count);
+        foreach (AppRule rule in configuration.Rules)
+        {
+            trayRules.Add(new TrayRuleItem(
                 rule.RuleId,
                 string.IsNullOrWhiteSpace(rule.DisplayName) ? rule.ExecutablePath : rule.DisplayName,
-                rule.Enabled))
-            .ToList();
+                rule.Enabled));
+        }
+
+        _rules = trayRules;
 
         ModifyIcon();
     }
 
     public void SetStatus(EngineSnapshot snapshot)
     {
-        _protectedRuleCount = snapshot.Windows
-            .Where(window => window.IntersectingScreens.Count > 0)
-            .Select(window => window.RuleId)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count();
+        HashSet<string> protectedRuleIds = new(StringComparer.OrdinalIgnoreCase);
+        foreach (ProtectedWindowStatus window in snapshot.Windows)
+        {
+            if (window.IntersectingMonitors.Count > 0)
+            {
+                _ = protectedRuleIds.Add(window.RuleId);
+            }
+        }
+
+        _protectedRuleCount = protectedRuleIds.Count;
         _trackedWindowCount = snapshot.TrackedWindowCount;
         _overlayCount = snapshot.OverlayCount;
         ModifyIcon();
@@ -258,11 +260,17 @@ public sealed class NotificationAreaService : IDisposable
         try
         {
             _ruleCommandMap.Clear();
-            _ = AppendMenu(menu, MfString, new UIntPtr((uint)ShowCommandId), "復元");
-            _ = AppendMenu(menu, MfString, new UIntPtr((uint)ToggleCommandId), _isProtectionEnabled ? "一時停止" : "再開");
+            _ = AppendMenu(menu, MfString, new UIntPtr((uint)ShowCommandId), LocalizedResources.GetString("Tray.Menu.Show"));
+            _ = AppendMenu(
+                menu,
+                MfString,
+                new UIntPtr((uint)ToggleCommandId),
+                _isProtectionEnabled
+                    ? LocalizedResources.GetString("Tray.Menu.Pause")
+                    : LocalizedResources.GetString("Tray.Menu.Resume"));
             AppendRulesSubmenu(menu);
             _ = AppendMenu(menu, MfSeparator, UIntPtr.Zero, null);
-            _ = AppendMenu(menu, MfString, new UIntPtr((uint)ExitCommandId), "終了");
+            _ = AppendMenu(menu, MfString, new UIntPtr((uint)ExitCommandId), LocalizedResources.GetString("Tray.Menu.Exit"));
 
             Point point = anchorPoint ?? GetCurrentCursorPoint();
             _ = SetForegroundWindow(_hwnd);
@@ -304,7 +312,14 @@ public sealed class NotificationAreaService : IDisposable
         }
 
         _ = AppendMenu(parentMenu, MfSeparator, UIntPtr.Zero, null);
-        _ = AppendMenu(parentMenu, MfPopup, new UIntPtr(unchecked((ulong)rulesMenu.ToInt64())), "ルール ON/OFF");
+        if (!AppendMenu(
+            parentMenu,
+            MfPopup,
+            new UIntPtr(unchecked((ulong)rulesMenu.ToInt64())),
+            LocalizedResources.GetString("Tray.Menu.RulesToggle")))
+        {
+            _ = DestroyMenu(rulesMenu);
+        }
     }
 
     private void AddIcon()
@@ -360,9 +375,26 @@ public sealed class NotificationAreaService : IDisposable
 
     private string CreateStatusTip()
     {
-        int enabledRuleCount = _rules.Count(rule => rule.IsEnabled);
-        string state = _isProtectionEnabled ? "保護中" : "停止中";
-        string tip = $"Monitor Privacy Guard\r\n{state} / 適用中ルール: {_protectedRuleCount}\r\n有効ルール: {enabledRuleCount}/{_rules.Count} / 追跡: {_trackedWindowCount} / オーバーレイ: {_overlayCount}";
+        int enabledRuleCount = 0;
+        foreach (TrayRuleItem rule in _rules)
+        {
+            if (rule.IsEnabled)
+            {
+                enabledRuleCount++;
+            }
+        }
+
+        string state = _isProtectionEnabled
+            ? LocalizedResources.GetString("Tray.State.Protecting")
+            : LocalizedResources.GetString("Tray.State.Stopped");
+        string tip = LocalizedResources.Format(
+            "Tray.StatusTipFormat",
+            state,
+            _protectedRuleCount,
+            enabledRuleCount,
+            _rules.Count,
+            _trackedWindowCount,
+            _overlayCount);
         if (tip.Length <= MaxTipLength)
         {
             return tip;
@@ -373,7 +405,9 @@ public sealed class NotificationAreaService : IDisposable
 
     private static string EscapeMenuText(string text)
     {
-        string value = string.IsNullOrWhiteSpace(text) ? "(名前なし)" : text.Trim();
+        string value = string.IsNullOrWhiteSpace(text)
+            ? LocalizedResources.GetString("Tray.UnnamedRule")
+            : text.Trim();
         if (value.Length > 80)
         {
             value = value[..77] + "...";

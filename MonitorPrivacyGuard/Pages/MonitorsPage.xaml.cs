@@ -12,9 +12,9 @@ using MonitorPrivacyGuard.Services;
 
 namespace MonitorPrivacyGuard.Pages;
 
-public sealed partial class ScreensPage : Page
+public sealed partial class MonitorsPage : Page
 {
-    private static readonly Windows.UI.Color[] s_screenColors =
+    private static readonly Windows.UI.Color[] s_monitorColors =
     [
         Windows.UI.Color.FromArgb(180, 96, 165, 250),   // Blue
         Windows.UI.Color.FromArgb(180, 74, 222, 128),    // Green
@@ -24,9 +24,9 @@ public sealed partial class ScreensPage : Page
         Windows.UI.Color.FromArgb(180, 45, 212, 191),    // Teal
     ];
 
-    private IReadOnlyList<ScreenDescriptor> _currentScreens = [];
+    private IReadOnlyList<MonitorDescriptor> _currentMonitors = [];
 
-    public ScreensPage()
+    public MonitorsPage()
     {
         InitializeComponent();
     }
@@ -34,42 +34,42 @@ public sealed partial class ScreensPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        RefreshScreens();
+        RefreshMonitors();
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
-        RefreshScreens();
+        RefreshMonitors();
     }
 
-    private void ScreenMapCanvas_Loaded(object sender, RoutedEventArgs e)
+    private void MonitorMapCanvas_Loaded(object sender, RoutedEventArgs e)
     {
-        DrawScreenMap(_currentScreens);
+        DrawMonitorMap(_currentMonitors);
     }
 
-    private void ScreenMapCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
+    private void MonitorMapCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        DrawScreenMap(_currentScreens);
+        DrawMonitorMap(_currentMonitors);
     }
 
-    private void RefreshScreens()
+    private void RefreshMonitors()
     {
-        IReadOnlyList<ScreenDescriptor> screens = ServiceLocator.Engine.GetScreens();
-        _currentScreens = screens;
-        ScreensListView.ItemsSource = screens;
-        DrawScreenMap(screens);
+        IReadOnlyList<MonitorDescriptor> screens = ServiceLocator.Engine.GetMonitors();
+        _currentMonitors = screens;
+        MonitorsListView.ItemsSource = screens;
+        DrawMonitorMap(screens);
     }
 
-    private void DrawScreenMap(IReadOnlyList<ScreenDescriptor> screens)
+    private void DrawMonitorMap(IReadOnlyList<MonitorDescriptor> screens)
     {
-        ScreenMapCanvas.Children.Clear();
+        MonitorMapCanvas.Children.Clear();
 
         if (screens.Count == 0)
         {
             return;
         }
 
-        // 全スクリーンの境界ボックスを算出
+        // 全モニターの境界ボックスを算出
         int minX = screens.Min(s => s.Bounds.Left);
         int minY = screens.Min(s => s.Bounds.Top);
         int maxX = screens.Max(s => s.Bounds.Right);
@@ -83,8 +83,8 @@ public sealed partial class ScreensPage : Page
         }
 
         // Canvas の利用可能サイズに合わせてスケーリング
-        double canvasWidth = Math.Max(ScreenMapCanvas.ActualWidth, 600);
-        double canvasHeight = Math.Max(ScreenMapCanvas.ActualHeight, 160);
+        double canvasWidth = Math.Max(MonitorMapCanvas.ActualWidth, 600);
+        double canvasHeight = Math.Max(MonitorMapCanvas.ActualHeight, 160);
         double scaleX = (canvasWidth - 20) / totalWidth;
         double scaleY = (canvasHeight - 20) / totalHeight;
         double scale = Math.Min(scaleX, scaleY);
@@ -97,13 +97,13 @@ public sealed partial class ScreensPage : Page
 
         for (int i = 0; i < screens.Count; i++)
         {
-            ScreenDescriptor screen = screens[i];
+            MonitorDescriptor screen = screens[i];
             double x = (screen.Bounds.Left - minX) * scale + offsetX;
             double y = (screen.Bounds.Top - minY) * scale + offsetY;
             double w = screen.Bounds.Width * scale;
             double h = screen.Bounds.Height * scale;
 
-            Windows.UI.Color color = s_screenColors[i % s_screenColors.Length];
+            Windows.UI.Color color = s_monitorColors[i % s_monitorColors.Length];
 
             // 背景矩形
             Rectangle rect = new()
@@ -119,7 +119,7 @@ public sealed partial class ScreensPage : Page
 
             Canvas.SetLeft(rect, x + 2);
             Canvas.SetTop(rect, y + 2);
-            ScreenMapCanvas.Children.Add(rect);
+            MonitorMapCanvas.Children.Add(rect);
 
             Grid labelHost = new()
             {
@@ -155,7 +155,7 @@ public sealed partial class ScreensPage : Page
             {
                 TextBlock primaryText = new()
                 {
-                    Text = "★ プライマリ",
+                    Text = LocalizedResources.GetString("Monitors.PrimaryMarker"),
                     FontSize = 10,
                     Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(220, 255, 255, 255)),
                     HorizontalAlignment = HorizontalAlignment.Center
@@ -169,7 +169,7 @@ public sealed partial class ScreensPage : Page
 
             Canvas.SetLeft(labelHost, x + 2);
             Canvas.SetTop(labelHost, y + 2);
-            ScreenMapCanvas.Children.Add(labelHost);
+            MonitorMapCanvas.Children.Add(labelHost);
         }
     }
 }

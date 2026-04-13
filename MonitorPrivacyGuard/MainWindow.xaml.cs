@@ -14,6 +14,9 @@ namespace MonitorPrivacyGuard;
 
 public sealed partial class MainWindow : Window
 {
+    private static readonly SolidColorBrush s_protectingBrush = new(Windows.UI.Color.FromArgb(255, 76, 175, 80));
+    private static readonly SolidColorBrush s_stoppedBrush = new(Windows.UI.Color.FromArgb(255, 158, 158, 158));
+
     private readonly GuardLogService _log = new();
     private readonly ConfigurationStore _configurationStore;
     private readonly NativeProtectionEngine _engine;
@@ -27,10 +30,12 @@ public sealed partial class MainWindow : Window
 
     public MainWindow(string launchArguments)
     {
-        InitializeComponent();
-
         _configurationStore = new ConfigurationStore(_log);
         GuardConfiguration configuration = _configurationStore.Load();
+
+        InitializeComponent();
+        LocalizedResources.ApplyLanguage(configuration.UiLanguageTag);
+
         _engine = new NativeProtectionEngine(_log, NativeIntegrityFilter.MediumOrLower);
         _elevatedOverlayHelperLauncher = new ElevatedOverlayHelperLauncher(_log);
         _notificationAreaService = new NotificationAreaService();
@@ -40,11 +45,12 @@ public sealed partial class MainWindow : Window
 
         WindowId windowId = Win32Interop.GetWindowIdFromWindow(_hwnd);
         _appWindow = AppWindow.GetFromWindowId(windowId);
-        _appWindow.Title = "Monitor Privacy Guard";
+        _appWindow.Title = LocalizedResources.GetString("App.DisplayName");
         _appWindow.Resize(new Windows.Graphics.SizeInt32(1280, 820));
         _appWindow.Closing += AppWindow_Closing;
+        ApplyTheme(configuration.ThemeMode);
         ShouldStartMinimized = configuration.StartMinimized ||
-            launchArguments.Contains(StartupRegistrationService.StartMinimizedArgument, StringComparison.OrdinalIgnoreCase);
+            HasStartMinimizedArgument(launchArguments);
 
         // カスタムタイトルバーの設定
         ExtendsContentIntoTitleBar = true;
@@ -106,7 +112,7 @@ public sealed partial class MainWindow : Window
         {
             "Dashboard" => typeof(DashboardPage),
             "Rules" => typeof(RulesPage),
-            "Screens" => typeof(ScreensPage),
+            "Monitors" => typeof(MonitorsPage),
             "Status" => typeof(StatusPage),
             "Log" => typeof(LogPage),
             "Settings" => typeof(SettingsPage),
@@ -132,9 +138,26 @@ public sealed partial class MainWindow : Window
     private void UpdateProtectionIndicator(bool isProtecting)
     {
         ProtectionIndicator.Fill = isProtecting
-            ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, 76, 175, 80))
-            : new SolidColorBrush(Windows.UI.Color.FromArgb(255, 158, 158, 158));
-        ProtectionIndicatorText.Text = isProtecting ? "保護中" : "停止中";
+            ? s_protectingBrush
+            : s_stoppedBrush;
+        ProtectionIndicatorText.Text = isProtecting
+            ? LocalizedResources.GetString("MainWindow.ProtectionState.Protecting")
+            : LocalizedResources.GetString("MainWindow.ProtectionState.Stopped");
+    }
+
+    private void ApplyTheme(AppThemeMode themeMode)
+    {
+        if (Content is not FrameworkElement rootElement)
+        {
+            return;
+        }
+
+        rootElement.RequestedTheme = themeMode switch
+        {
+            AppThemeMode.Dark => ElementTheme.Dark,
+            AppThemeMode.Light => ElementTheme.Light,
+            _ => ElementTheme.Default
+        };
     }
 
     private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -201,6 +224,9 @@ public sealed partial class MainWindow : Window
     {
         DispatcherQueue.TryEnqueue(() =>
         {
+            LocalizedResources.ApplyLanguage(ServiceLocator.Configuration.UiLanguageTag);
+            _appWindow.Title = LocalizedResources.GetString("App.DisplayName");
+            ApplyTheme(ServiceLocator.Configuration.ThemeMode);
             _notificationAreaService.SetConfiguration(ServiceLocator.Configuration);
             UpdateProtectionIndicator(ServiceLocator.Configuration.ProtectionEnabled);
             _elevatedOverlayHelperLauncher.ApplyConfiguration(ServiceLocator.Configuration);
@@ -219,7 +245,7 @@ public sealed partial class MainWindow : Window
         {
             CheckBox rememberChoiceCheckBox = new()
             {
-                Content = "今後この確認を表示しない"
+                Content = LocalizedResources.GetString("MainWindow.CloseDialog.RememberChoice")
             };
 
             StackPanel content = new()
@@ -228,7 +254,7 @@ public sealed partial class MainWindow : Window
             };
             content.Children.Add(new TextBlock
             {
-                Text = "設定画面だけを閉じて保護をバックグラウンドで継続するか、Monitor Privacy Guard を完全に終了するかを選択してください。",
+                Text = LocalizedResources.GetString("MainWindow.CloseDialog.Description"),
                 TextWrapping = TextWrapping.Wrap
             });
             content.Children.Add(rememberChoiceCheckBox);
@@ -236,11 +262,11 @@ public sealed partial class MainWindow : Window
             ContentDialog dialog = new()
             {
                 XamlRoot = ContentFrame.XamlRoot,
-                Title = "閉じるボタンの動作",
+                Title = LocalizedResources.GetString("MainWindow.CloseDialog.Title"),
                 Content = content,
-                PrimaryButtonText = "タスクトレイに最小化",
-                SecondaryButtonText = "完全に終了",
-                CloseButtonText = "キャンセル",
+                PrimaryButtonText = LocalizedResources.GetString("MainWindow.CloseDialog.PrimaryButton"),
+                SecondaryButtonText = LocalizedResources.GetString("MainWindow.CloseDialog.SecondaryButton"),
+                CloseButtonText = LocalizedResources.GetString("MainWindow.CloseDialog.CancelButton"),
                 DefaultButton = ContentDialogButton.Primary
             };
 
@@ -292,5 +318,24 @@ public sealed partial class MainWindow : Window
             PrepareForExit();
             Close();
         });
+    }
+
+    private static bool HasStartMinimizedArgument(string launchArguments)
+    {
+        if (Environment.GetCommandLineArgs()
+            .Skip(1)
+            .Any(argument => string.Equals(argument, StartupRegistrationService.StartMinimizedArgument, StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(launchArguments))
+        {
+            return false;
+        }
+
+        return launchArguments
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(argument => string.Equals(argument, StartupRegistrationService.StartMinimizedArgument, StringComparison.OrdinalIgnoreCase));
     }
 }

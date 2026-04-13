@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using MonitorPrivacyGuard.Models;
 
@@ -13,7 +14,6 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
     private readonly GuardLogService _log;
     private Process? _helperProcess;
     private EventWaitHandle? _shutdownEvent;
-    private string? _shutdownEventName;
     private bool _isDisposed;
 
     public ElevatedOverlayHelperLauncher(GuardLogService log)
@@ -73,12 +73,12 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
 
         try
         {
-            _shutdownEventName = $"{ElevatedOverlayHelperHost.ShutdownEventNamePrefix}{Environment.ProcessId}.{Guid.NewGuid():N}";
-            _shutdownEvent = new EventWaitHandle(false, EventResetMode.ManualReset, _shutdownEventName);
+            string shutdownEventName = $"{ElevatedOverlayHelperHost.ShutdownEventNamePrefix}{Environment.ProcessId}.{Guid.NewGuid():N}";
+            _shutdownEvent = new EventWaitHandle(false, EventResetMode.ManualReset, shutdownEventName);
             ProcessStartInfo startInfo = new()
             {
                 FileName = executablePath,
-                Arguments = $"{ElevatedOverlayHelperHost.HelperArgument} {ElevatedOverlayHelperHost.ParentProcessArgumentPrefix}{Environment.ProcessId} {ElevatedOverlayHelperHost.ShutdownEventArgumentPrefix}{_shutdownEventName}",
+                Arguments = $"{ElevatedOverlayHelperHost.HelperArgument} {ElevatedOverlayHelperHost.ParentProcessArgumentPrefix}{Environment.ProcessId} {ElevatedOverlayHelperHost.ShutdownEventArgumentPrefix}{shutdownEventName}",
                 UseShellExecute = true,
                 Verb = "runas",
                 WorkingDirectory = AppContext.BaseDirectory
@@ -99,7 +99,12 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
             _log.Warning("ElevatedHelper", "高整合性プロセス用ヘルパーの昇格がキャンセルされました");
             DisposeShutdownEvent();
         }
-        catch (Exception exception)
+        catch (Win32Exception exception)
+        {
+            _log.Error("ElevatedHelper", "高整合性プロセス用ヘルパーの昇格起動に失敗しました", exception);
+            DisposeShutdownEvent();
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException or NotSupportedException or IOException)
         {
             _log.Error("ElevatedHelper", "高整合性プロセス用ヘルパーの昇格起動に失敗しました", exception);
             DisposeShutdownEvent();
@@ -112,7 +117,6 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
         _helperProcess = null;
         EventWaitHandle? shutdownEvent = _shutdownEvent;
         _shutdownEvent = null;
-        _shutdownEventName = null;
 
         if (process is null)
         {
@@ -135,7 +139,7 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
                 }
             }
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException or Win32Exception)
         {
             _log.Warning("ElevatedHelper", $"高整合性プロセス用ヘルパーへの終了要求に失敗しました: {exception.Message}");
         }
@@ -150,7 +154,6 @@ public sealed class ElevatedOverlayHelperLauncher : IDisposable
     {
         _shutdownEvent?.Dispose();
         _shutdownEvent = null;
-        _shutdownEventName = null;
     }
 
     private bool IsHelperRunning()

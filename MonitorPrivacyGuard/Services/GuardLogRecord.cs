@@ -11,4 +11,4 @@ internal sealed record GuardLogRecord(
     string? RuleId,
     long? Hwnd,
     int? ProcessId,
-    string? ScreenId);
+    string? MonitorId);

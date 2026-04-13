@@ -1,0 +1,420 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, ...</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, ...</value>
+  </resheader>
+
+  <data name="App.DisplayName" xml:space="preserve">
+    <value>Monitor Privacy Guard</value>
+  </data>
+
+  <data name="MainWindow_AppTitleText.Text" xml:space="preserve">
+    <value>Monitor Privacy Guard</value>
+  </data>
+  <data name="MainWindow_ProtectionIndicatorText.Text" xml:space="preserve">
+    <value>保護中</value>
+  </data>
+  <data name="MainWindow_NavDashboardItem.Content" xml:space="preserve">
+    <value>ダッシュボード</value>
+  </data>
+  <data name="MainWindow_NavRulesItem.Content" xml:space="preserve">
+    <value>保護対象</value>
+  </data>
+  <data name="MainWindow_NavMonitorsItem.Content" xml:space="preserve">
+    <value>モニター</value>
+  </data>
+  <data name="MainWindow_NavStatusItem.Content" xml:space="preserve">
+    <value>実行状態</value>
+  </data>
+  <data name="MainWindow_NavLogItem.Content" xml:space="preserve">
+    <value>ログ</value>
+  </data>
+  <data name="MainWindow_NavSettingsItem.Content" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="MainWindow.ProtectionState.Protecting" xml:space="preserve">
+    <value>保護中</value>
+  </data>
+  <data name="MainWindow.ProtectionState.Stopped" xml:space="preserve">
+    <value>停止中</value>
+  </data>
+  <data name="MainWindow.CloseDialog.RememberChoice" xml:space="preserve">
+    <value>今後この確認を表示しない</value>
+  </data>
+  <data name="MainWindow.CloseDialog.Description" xml:space="preserve">
+    <value>設定画面だけを閉じて保護をバックグラウンドで継続するか、Monitor Privacy Guard を完全に終了するかを選択してください。</value>
+  </data>
+  <data name="MainWindow.CloseDialog.Title" xml:space="preserve">
+    <value>閉じるボタンの動作</value>
+  </data>
+  <data name="MainWindow.CloseDialog.PrimaryButton" xml:space="preserve">
+    <value>タスクトレイに最小化</value>
+  </data>
+  <data name="MainWindow.CloseDialog.SecondaryButton" xml:space="preserve">
+    <value>完全に終了</value>
+  </data>
+  <data name="MainWindow.CloseDialog.CancelButton" xml:space="preserve">
+    <value>キャンセル</value>
+  </data>
+
+  <data name="DashboardPage_Title.Text" xml:space="preserve">
+    <value>ダッシュボード</value>
+  </data>
+  <data name="DashboardPage_RuleCountLabel.Text" xml:space="preserve">
+    <value>登録ルール</value>
+  </data>
+  <data name="DashboardPage_TrackedCountLabel.Text" xml:space="preserve">
+    <value>追跡中ウインドウ</value>
+  </data>
+  <data name="DashboardPage_OverlayCountLabel.Text" xml:space="preserve">
+    <value>適用中オーバーレイ</value>
+  </data>
+  <data name="DashboardPage_ProtectionTitle.Text" xml:space="preserve">
+    <value>保護状態</value>
+  </data>
+  <data name="DashboardPage_ProtectionStatusText.Text" xml:space="preserve">
+    <value>保護が有効です</value>
+  </data>
+  <data name="DashboardPage_QuickActionsTitle.Text" xml:space="preserve">
+    <value>クイック操作</value>
+  </data>
+  <data name="DashboardPage_EvaluateButtonText.Text" xml:space="preserve">
+    <value>今すぐ評価</value>
+  </data>
+  <data name="DashboardPage_SaveButtonText.Text" xml:space="preserve">
+    <value>設定を保存</value>
+  </data>
+  <data name="DashboardPage_RefreshButtonText.Text" xml:space="preserve">
+    <value>再読み込み</value>
+  </data>
+  <data name="DashboardPage_LastErrorBar.Title" xml:space="preserve">
+    <value>最終エラー</value>
+  </data>
+  <data name="Dashboard.ProtectionStatus.Enabled" xml:space="preserve">
+    <value>保護が有効です</value>
+  </data>
+  <data name="Dashboard.ProtectionStatus.Stopped" xml:space="preserve">
+    <value>保護は停止中です</value>
+  </data>
+  <data name="Dashboard.Log.SettingsSaved" xml:space="preserve">
+    <value>設定を保存しました</value>
+  </data>
+  <data name="Dashboard.Log.Reloaded" xml:space="preserve">
+    <value>設定と表示情報を再読み込みしました</value>
+  </data>
+
+  <data name="RulesPage_ListTitle.Text" xml:space="preserve">
+    <value>保護ルール</value>
+  </data>
+  <data name="RulesPage_NewRuleButtonText.Text" xml:space="preserve">
+    <value>新規</value>
+  </data>
+  <data name="RulesPage_DeleteRuleButtonText.Text" xml:space="preserve">
+    <value>削除</value>
+  </data>
+  <data name="RulesPage_EditorTitle.Text" xml:space="preserve">
+    <value>ルール編集</value>
+  </data>
+  <data name="RulesPage_RunningAppsTitle.Text" xml:space="preserve">
+    <value>実行中アプリから選択</value>
+  </data>
+  <data name="RulesPage_DisplayNameLabel.Text" xml:space="preserve">
+    <value>表示名</value>
+  </data>
+  <data name="RulesPage_DisplayNameTextBox.PlaceholderText" xml:space="preserve">
+    <value>例: Microsoft Word</value>
+  </data>
+  <data name="RulesPage_ExecutablePathLabel.Text" xml:space="preserve">
+    <value>実行ファイル</value>
+  </data>
+  <data name="RulesPage_ExecutablePathTextBox.PlaceholderText" xml:space="preserve">
+    <value>C:\Program Files\...</value>
+  </data>
+  <data name="RulesPage_BrowseButtonText.Text" xml:space="preserve">
+    <value>参照</value>
+  </data>
+  <data name="RulesPage_ListModeLabel.Text" xml:space="preserve">
+    <value>リスト方式</value>
+  </data>
+  <data name="RulesPage_ListModeWhitelistItem.Content" xml:space="preserve">
+    <value>ホワイトリスト（許可モニター指定）</value>
+  </data>
+  <data name="RulesPage_ListModeBlacklistItem.Content" xml:space="preserve">
+    <value>ブラックリスト（禁止モニター指定）</value>
+  </data>
+  <data name="RulesPage_EffectTypeLabel.Text" xml:space="preserve">
+    <value>エフェクト</value>
+  </data>
+  <data name="RulesPage_EffectTypeSolidFillItem.Content" xml:space="preserve">
+    <value>単色塗り</value>
+  </data>
+  <data name="RulesPage_EffectTypeBlurItem.Content" xml:space="preserve">
+    <value>ぼかし</value>
+  </data>
+  <data name="RulesPage_EffectTypePseudoTransparentItem.Content" xml:space="preserve">
+    <value>疑似透明</value>
+  </data>
+  <data name="RulesPage_FillColorLabel.Text" xml:space="preserve">
+    <value>塗りつぶし色</value>
+  </data>
+  <data name="RulesPage_OpacityLabel.Text" xml:space="preserve">
+    <value>不透明度: 230</value>
+  </data>
+  <data name="RulesPage_BlurRadiusLabel.Text" xml:space="preserve">
+    <value>ぼかし半径: 24</value>
+  </data>
+  <data name="RulesPage_TargetMonitorsLabel.Text" xml:space="preserve">
+    <value>対象モニター</value>
+  </data>
+  <data name="RulesPage_PrimaryMonitorBadgeText.Text" xml:space="preserve">
+    <value>メイン</value>
+  </data>
+  <data name="RulesPage_ApplyRuleButtonText.Text" xml:space="preserve">
+    <value>ルールを適用</value>
+  </data>
+  <data name="RulesPage_EvaluateButtonText.Text" xml:space="preserve">
+    <value>今すぐ評価</value>
+  </data>
+  <data name="Rules.RefreshRunningAppsTooltip" xml:space="preserve">
+    <value>アプリ一覧を更新</value>
+  </data>
+  <data name="Rules.UseRunningAppTooltip" xml:space="preserve">
+    <value>選択したアプリの情報を使用</value>
+  </data>
+  <data name="Rules.Log.ExecutablePathMissing" xml:space="preserve">
+    <value>実行ファイルが指定されていません</value>
+  </data>
+  <data name="Rules.OpacityLabelFormat" xml:space="preserve">
+    <value>不透明度: {0}</value>
+  </data>
+  <data name="Rules.BlurRadiusLabelFormat" xml:space="preserve">
+    <value>ぼかし半径: {0}</value>
+  </data>
+  <data name="Rules.ModeBlacklistShort" xml:space="preserve">
+    <value>禁止</value>
+  </data>
+  <data name="Rules.ModeWhitelistShort" xml:space="preserve">
+    <value>許可</value>
+  </data>
+  <data name="Rules.EffectTypeSolidFill" xml:space="preserve">
+    <value>単色塗り</value>
+  </data>
+  <data name="Rules.EffectTypeBlur" xml:space="preserve">
+    <value>ぼかし</value>
+  </data>
+  <data name="Rules.EffectTypePseudoTransparent" xml:space="preserve">
+    <value>疑似透明</value>
+  </data>
+  <data name="Rules.RuleSummaryFormat" xml:space="preserve">
+    <value>{0}: {1} モニター, {2}</value>
+  </data>
+
+  <data name="MonitorsPage_Title.Text" xml:space="preserve">
+    <value>モニター管理</value>
+  </data>
+  <data name="MonitorsPage_RefreshButtonText.Text" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="MonitorsPage_LayoutTitle.Text" xml:space="preserve">
+    <value>モニター配置</value>
+  </data>
+  <data name="MonitorsPage_PrimaryBadgeText.Text" xml:space="preserve">
+    <value>メイン</value>
+  </data>
+  <data name="Monitors.PrimaryMarker" xml:space="preserve">
+    <value>★ プライマリ</value>
+  </data>
+
+  <data name="StatusPage_Title.Text" xml:space="preserve">
+    <value>実行状態</value>
+  </data>
+  <data name="StatusPage_TrackedSummaryText.Text" xml:space="preserve">
+    <value>追跡中: 0</value>
+  </data>
+  <data name="StatusPage_OverlaySummaryText.Text" xml:space="preserve">
+    <value>オーバーレイ: 0</value>
+  </data>
+  <data name="StatusPage_ProcessIdPrefixRun.Text" xml:space="preserve">
+    <value>PID: </value>
+  </data>
+  <data name="Status.TrackedSummaryFormat" xml:space="preserve">
+    <value>追跡中: {0}</value>
+  </data>
+  <data name="Status.OverlaySummaryFormat" xml:space="preserve">
+    <value>オーバーレイ: {0}</value>
+  </data>
+
+  <data name="LogPage_Title.Text" xml:space="preserve">
+    <value>ログ</value>
+  </data>
+  <data name="LogPage_LevelLabel.Text" xml:space="preserve">
+    <value>レベル:</value>
+  </data>
+  <data name="LogPage_LevelFilterAllItem.Content" xml:space="preserve">
+    <value>すべて</value>
+  </data>
+  <data name="LogPage_LevelFilterTraceItem.Content" xml:space="preserve">
+    <value>Trace</value>
+  </data>
+  <data name="LogPage_LevelFilterInfoItem.Content" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="LogPage_LevelFilterWarningItem.Content" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="LogPage_LevelFilterErrorItem.Content" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="LogPage_LevelFilterCriticalItem.Content" xml:space="preserve">
+    <value>Critical</value>
+  </data>
+  <data name="LogPage_ModuleLabel.Text" xml:space="preserve">
+    <value>モジュール:</value>
+  </data>
+  <data name="LogPage_ModuleFilterAllItem.Content" xml:space="preserve">
+    <value>すべて</value>
+  </data>
+  <data name="LogPage_ClearButtonText.Text" xml:space="preserve">
+    <value>クリア</value>
+  </data>
+
+  <data name="SettingsPage_Title.Text" xml:space="preserve">
+    <value>設定</value>
+  </data>
+  <data name="SettingsPage_StartupSectionTitle.Text" xml:space="preserve">
+    <value>起動</value>
+  </data>
+  <data name="SettingsPage_StartWithWindowsTitle.Text" xml:space="preserve">
+    <value>Windows 起動時にスタート</value>
+  </data>
+  <data name="SettingsPage_StartWithWindowsDescription.Text" xml:space="preserve">
+    <value>サインイン時に Monitor Privacy Guard を自動で起動します。</value>
+  </data>
+  <data name="SettingsPage_StartMinimizedTitle.Text" xml:space="preserve">
+    <value>起動時は最小化して起動</value>
+  </data>
+  <data name="SettingsPage_StartMinimizedDescription.Text" xml:space="preserve">
+    <value>起動後は設定画面を開かず、通知領域に常駐します。</value>
+  </data>
+  <data name="SettingsPage_RunElevatedTitle.Text" xml:space="preserve">
+    <value>昇格して実行する</value>
+  </data>
+  <data name="SettingsPage_RunElevatedDescription.Text" xml:space="preserve">
+    <value>タスク マネージャーなど高整合性プロセスを保護するため、UAC で昇格したヘルパーを起動します。</value>
+  </data>
+  <data name="SettingsPage_CloseBehaviorTitle.Text" xml:space="preserve">
+    <value>閉じるボタンの動作</value>
+  </data>
+  <data name="SettingsPage_CloseBehaviorDescription.Text" xml:space="preserve">
+    <value>設定画面の閉じるボタンを押したときの動作を選びます。</value>
+  </data>
+  <data name="SettingsPage_CloseBehaviorAskItem.Content" xml:space="preserve">
+    <value>毎回確認</value>
+  </data>
+  <data name="SettingsPage_CloseBehaviorMinimizeItem.Content" xml:space="preserve">
+    <value>タスクトレイに最小化</value>
+  </data>
+  <data name="SettingsPage_CloseBehaviorExitItem.Content" xml:space="preserve">
+    <value>完全に終了</value>
+  </data>
+  <data name="SettingsPage_ThemeModeTitle.Text" xml:space="preserve">
+    <value>テーマ</value>
+  </data>
+  <data name="SettingsPage_ThemeModeDescription.Text" xml:space="preserve">
+    <value>ダークモード / ライトモード / システム同期を選択します。</value>
+  </data>
+  <data name="SettingsPage_ThemeModeSystemItem.Content" xml:space="preserve">
+    <value>システムに合わせる</value>
+  </data>
+  <data name="SettingsPage_ThemeModeDarkItem.Content" xml:space="preserve">
+    <value>ダーク</value>
+  </data>
+  <data name="SettingsPage_ThemeModeLightItem.Content" xml:space="preserve">
+    <value>ライト</value>
+  </data>
+  <data name="SettingsPage_LanguageTitle.Text" xml:space="preserve">
+    <value>表示言語</value>
+  </data>
+  <data name="SettingsPage_LanguageDescription.Text" xml:space="preserve">
+    <value>アプリで使用する表示言語を選択します。</value>
+  </data>
+  <data name="SettingsPage_LanguageJapaneseItem.Content" xml:space="preserve">
+    <value>日本語</value>
+  </data>
+  <data name="SettingsPage_LanguageEnglishItem.Content" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedTitle.Text" xml:space="preserve">
+    <value>追従スピード</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedDescription.Text" xml:space="preserve">
+    <value>ウィンドウ移動/サイズ変更への追従間隔を選択します。</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedFastestItem.Content" xml:space="preserve">
+    <value>最速 (100ms)</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedFastItem.Content" xml:space="preserve">
+    <value>高速 (150ms)</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedNormalItem.Content" xml:space="preserve">
+    <value>標準 (250ms)</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedPowerSavingItem.Content" xml:space="preserve">
+    <value>省電力 (500ms)</value>
+  </data>
+  <data name="SettingsPage_TrackingSpeedLowLoadItem.Content" xml:space="preserve">
+    <value>低負荷 (1000ms)</value>
+  </data>
+  <data name="SettingsPage_SettingsInfoBar.Title" xml:space="preserve">
+    <value>設定を保存しました</value>
+  </data>
+  <data name="Settings.Info.Title" xml:space="preserve">
+    <value>設定を保存しました</value>
+  </data>
+  <data name="Settings.Info.SavedMessage" xml:space="preserve">
+    <value>変更内容を保存しました。</value>
+  </data>
+  <data name="Settings.Info.ThemeChangedMessage" xml:space="preserve">
+    <value>テーマ設定を適用しました。</value>
+  </data>
+  <data name="Settings.Info.LanguageChangedMessage" xml:space="preserve">
+    <value>言語設定は再起動後に全面反映されます。</value>
+  </data>
+
+  <data name="Tray.Menu.Show" xml:space="preserve">
+    <value>復元</value>
+  </data>
+  <data name="Tray.Menu.Pause" xml:space="preserve">
+    <value>一時停止</value>
+  </data>
+  <data name="Tray.Menu.Resume" xml:space="preserve">
+    <value>再開</value>
+  </data>
+  <data name="Tray.Menu.Exit" xml:space="preserve">
+    <value>終了</value>
+  </data>
+  <data name="Tray.Menu.RulesToggle" xml:space="preserve">
+    <value>ルール ON/OFF</value>
+  </data>
+  <data name="Tray.State.Protecting" xml:space="preserve">
+    <value>保護中</value>
+  </data>
+  <data name="Tray.State.Stopped" xml:space="preserve">
+    <value>停止中</value>
+  </data>
+  <data name="Tray.StatusTipFormat" xml:space="preserve">
+    <value>Monitor Privacy Guard&#x0D;&#x0A;{0} / 適用中ルール: {1}&#x0D;&#x0A;有効ルール: {2}/{3} / 追跡: {4} / オーバーレイ: {5}</value>
+  </data>
+  <data name="Tray.UnnamedRule" xml:space="preserve">
+    <value>(名前なし)</value>
+  </data>
+</root>

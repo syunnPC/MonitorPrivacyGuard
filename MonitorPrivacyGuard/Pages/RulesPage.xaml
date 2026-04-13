@@ -23,9 +23,9 @@
             </Grid.RowDefinitions>
 
             <TextBlock
+                x:Uid="RulesPage_ListTitle"
                 FontSize="22"
-                FontWeight="SemiBold"
-                Text="保護ルール" />
+                FontWeight="SemiBold" />
 
             <ListView
                 x:Name="RulesListView"
@@ -74,7 +74,7 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             FontSize="14"
                             Glyph="&#xE710;" />
-                        <TextBlock Text="新規" />
+                        <TextBlock x:Uid="RulesPage_NewRuleButtonText" />
                     </StackPanel>
                 </Button>
                 <Button Click="DeleteRuleButton_Click">
@@ -83,7 +83,7 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             FontSize="14"
                             Glyph="&#xE74D;" />
-                        <TextBlock Text="削除" />
+                        <TextBlock x:Uid="RulesPage_DeleteRuleButtonText" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -100,9 +100,9 @@
             <ScrollViewer>
                 <StackPanel Spacing="20">
                     <TextBlock
+                        x:Uid="RulesPage_EditorTitle"
                         FontSize="22"
-                        FontWeight="SemiBold"
-                        Text="ルール編集" />
+                        FontWeight="SemiBold" />
 
                     <!-- 実行中アプリ選択 -->
                     <Border
@@ -111,9 +111,9 @@
                         CornerRadius="6">
                         <StackPanel Spacing="10">
                             <TextBlock
+                                x:Uid="RulesPage_RunningAppsTitle"
                                 FontSize="14"
-                                FontWeight="SemiBold"
-                                Text="実行中アプリから選択" />
+                                FontWeight="SemiBold" />
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -124,17 +124,20 @@
                                     x:Name="RunningAppsComboBox"
                                     DisplayMemberPath="DisplayText"
                                     HorizontalAlignment="Stretch" />
-                                <Button Grid.Column="1" Click="RefreshRunningAppsButton_Click" ToolTipService.ToolTip="アプリ一覧を更新">
+                                <Button
+                                    x:Name="RefreshRunningAppsButton"
+                                    Grid.Column="1"
+                                    Click="RefreshRunningAppsButton_Click">
                                     <FontIcon
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         FontSize="14"
                                         Glyph="&#xE72C;" />
                                 </Button>
                                 <Button
+                                    x:Name="UseRunningAppButton"
                                     Grid.Column="2"
                                     Click="UseRunningAppButton_Click"
-                                    Style="{ThemeResource AccentButtonStyle}"
-                                    ToolTipService.ToolTip="選択したアプリの情報を使用">
+                                    Style="{ThemeResource AccentButtonStyle}">
                                     <FontIcon
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         FontSize="14"
@@ -146,26 +149,26 @@
 
                     <!-- 表示名 -->
                     <StackPanel Spacing="6">
-                        <TextBlock FontWeight="SemiBold" Text="表示名" />
-                        <TextBox x:Name="DisplayNameTextBox" PlaceholderText="例: Microsoft Word" />
+                        <TextBlock x:Uid="RulesPage_DisplayNameLabel" FontWeight="SemiBold" />
+                        <TextBox x:Uid="RulesPage_DisplayNameTextBox" x:Name="DisplayNameTextBox" />
                     </StackPanel>
 
                     <!-- 実行ファイル -->
                     <StackPanel Spacing="6">
-                        <TextBlock FontWeight="SemiBold" Text="実行ファイル" />
+                        <TextBlock x:Uid="RulesPage_ExecutablePathLabel" FontWeight="SemiBold" />
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ExePathTextBox" PlaceholderText="C:\Program Files\..." />
+                            <TextBox x:Uid="RulesPage_ExecutablePathTextBox" x:Name="ExePathTextBox" />
                             <Button Grid.Column="1" Click="BrowseExeButton_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <FontIcon
                                         FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                         FontSize="14"
                                         Glyph="&#xED25;" />
-                                    <TextBlock Text="参照" />
+                                    <TextBlock x:Uid="RulesPage_BrowseButtonText" />
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -179,19 +182,19 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="6">
-                            <TextBlock FontWeight="SemiBold" Text="リスト方式" />
+                            <TextBlock x:Uid="RulesPage_ListModeLabel" FontWeight="SemiBold" />
                             <ComboBox x:Name="ListModeComboBox" HorizontalAlignment="Stretch" SelectedIndex="1">
-                                <ComboBoxItem Content="ホワイトリスト（許可スクリーン指定）" />
-                                <ComboBoxItem Content="ブラックリスト（禁止スクリーン指定）" />
+                                <ComboBoxItem x:Uid="RulesPage_ListModeWhitelistItem" />
+                                <ComboBoxItem x:Uid="RulesPage_ListModeBlacklistItem" />
                             </ComboBox>
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Spacing="6">
-                            <TextBlock FontWeight="SemiBold" Text="エフェクト" />
+                            <TextBlock x:Uid="RulesPage_EffectTypeLabel" FontWeight="SemiBold" />
                             <ComboBox x:Name="EffectTypeComboBox" HorizontalAlignment="Stretch" SelectedIndex="0">
-                                <ComboBoxItem Content="単色塗り" />
-                                <ComboBoxItem Content="ぼかし" />
-                                <ComboBoxItem Content="疑似透明" />
+                                <ComboBoxItem x:Uid="RulesPage_EffectTypeSolidFillItem" />
+                                <ComboBoxItem x:Uid="RulesPage_EffectTypeBlurItem" />
+                                <ComboBoxItem x:Uid="RulesPage_EffectTypePseudoTransparentItem" />
                             </ComboBox>
                         </StackPanel>
                     </Grid>
@@ -205,7 +208,7 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="6">
-                            <TextBlock FontWeight="SemiBold" Text="塗りつぶし色" />
+                            <TextBlock x:Uid="RulesPage_FillColorLabel" FontWeight="SemiBold" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Border
                                     x:Name="ColorPreview"
@@ -224,7 +227,10 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Spacing="6">
-                            <TextBlock x:Name="OpacityLabel" FontWeight="SemiBold" Text="不透明度: 230" />
+                            <TextBlock
+                                x:Name="OpacityLabel"
+                                x:Uid="RulesPage_OpacityLabel"
+                                FontWeight="SemiBold" />
                             <Slider
                                 x:Name="OpacitySlider"
                                 Maximum="255"
@@ -235,7 +241,10 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Spacing="6">
-                            <TextBlock x:Name="BlurRadiusLabel" FontWeight="SemiBold" Text="ぼかし半径: 24" />
+                            <TextBlock
+                                x:Name="BlurRadiusLabel"
+                                x:Uid="RulesPage_BlurRadiusLabel"
+                                FontWeight="SemiBold" />
                             <Slider
                                 x:Name="BlurRadiusSlider"
                                 Maximum="128"
@@ -246,15 +255,15 @@
                         </StackPanel>
                     </Grid>
 
-                    <!-- 対象スクリーン -->
+                    <!-- 対象モニター -->
                     <StackPanel Spacing="6">
-                        <TextBlock FontWeight="SemiBold" Text="対象スクリーン" />
+                        <TextBlock x:Uid="RulesPage_TargetMonitorsLabel" FontWeight="SemiBold" />
                         <ListView
-                            x:Name="ScreenListView"
+                            x:Name="MonitorListView"
                             MaxHeight="180"
                             SelectionMode="Multiple">
                             <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="models:ScreenDescriptor">
+                                <DataTemplate x:DataType="models:MonitorDescriptor">
                                     <StackPanel Orientation="Horizontal" Spacing="8" Padding="4,6">
                                         <FontIcon
                                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
@@ -268,10 +277,10 @@
                                             CornerRadius="4"
                                             Visibility="{x:Bind IsPrimary, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock
+                                                x:Uid="RulesPage_PrimaryMonitorBadgeText"
                                                 FontSize="11"
                                                 FontWeight="SemiBold"
-                                                Foreground="White"
-                                                Text="メイン" />
+                                                Foreground="White" />
                                         </Border>
                                     </StackPanel>
                                 </DataTemplate>
@@ -287,7 +296,7 @@
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="14"
                                     Glyph="&#xE73E;" />
-                                <TextBlock Text="ルールを適用" />
+                                <TextBlock x:Uid="RulesPage_ApplyRuleButtonText" />
                             </StackPanel>
                         </Button>
                         <Button Click="EvaluateButton_Click">
@@ -296,7 +305,7 @@
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="14"
                                     Glyph="&#xE768;" />
-                                <TextBlock Text="今すぐ評価" />
+                                <TextBlock x:Uid="RulesPage_EvaluateButtonText" />
                             </StackPanel>
                         </Button>
                     </StackPanel>

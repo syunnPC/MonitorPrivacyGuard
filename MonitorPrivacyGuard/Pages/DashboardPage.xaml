@@ -12,9 +12,9 @@
 
             <!-- セクションヘッダー -->
             <TextBlock
+                x:Uid="DashboardPage_Title"
                 FontSize="28"
-                FontWeight="SemiBold"
-                Text="ダッシュボード" />
+                FontWeight="SemiBold" />
 
             <!-- ステータスカード群 -->
             <Grid ColumnSpacing="16" RowSpacing="16">
@@ -41,9 +41,9 @@
                                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                 Glyph="&#xE8FD;" />
                             <TextBlock
+                                x:Uid="DashboardPage_RuleCountLabel"
                                 VerticalAlignment="Center"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="登録ルール" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <TextBlock
                             x:Name="RuleCountText"
@@ -70,9 +70,9 @@
                                 Foreground="#4CAF50"
                                 Glyph="&#xE7B3;" />
                             <TextBlock
+                                x:Uid="DashboardPage_TrackedCountLabel"
                                 VerticalAlignment="Center"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="追跡中ウインドウ" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <TextBlock
                             x:Name="TrackedCountText"
@@ -99,9 +99,9 @@
                                 Foreground="#FF9800"
                                 Glyph="&#xE739;" />
                             <TextBlock
+                                x:Uid="DashboardPage_OverlayCountLabel"
                                 VerticalAlignment="Center"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="適用中オーバーレイ" />
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
                         <TextBlock
                             x:Name="OverlayCountText"
@@ -126,11 +126,14 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock FontSize="18" FontWeight="SemiBold" Text="保護状態" />
+                        <TextBlock
+                            x:Uid="DashboardPage_ProtectionTitle"
+                            FontSize="18"
+                            FontWeight="SemiBold" />
                         <TextBlock
                             x:Name="ProtectionStatusText"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="保護が有効です" />
+                            x:Uid="DashboardPage_ProtectionStatusText"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
 
                     <ToggleSwitch
@@ -149,7 +152,10 @@
                 BorderThickness="1"
                 CornerRadius="8">
                 <StackPanel Spacing="12">
-                    <TextBlock FontSize="18" FontWeight="SemiBold" Text="クイック操作" />
+                    <TextBlock
+                        x:Uid="DashboardPage_QuickActionsTitle"
+                        FontSize="18"
+                        FontWeight="SemiBold" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Click="EvaluateButton_Click" Style="{ThemeResource AccentButtonStyle}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -157,7 +163,7 @@
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="16"
                                     Glyph="&#xE72C;" />
-                                <TextBlock Text="今すぐ評価" />
+                                <TextBlock x:Uid="DashboardPage_EvaluateButtonText" />
                             </StackPanel>
                         </Button>
                         <Button Click="SaveButton_Click">
@@ -166,7 +172,7 @@
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="16"
                                     Glyph="&#xE74E;" />
-                                <TextBlock Text="設定を保存" />
+                                <TextBlock x:Uid="DashboardPage_SaveButtonText" />
                             </StackPanel>
                         </Button>
                         <Button Click="RefreshButton_Click">
@@ -175,7 +181,7 @@
                                     FontFamily="{ThemeResource SymbolThemeFontFamily}"
                                     FontSize="16"
                                     Glyph="&#xE72C;" />
-                                <TextBlock Text="再読み込み" />
+                                <TextBlock x:Uid="DashboardPage_RefreshButtonText" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -185,10 +191,10 @@
             <!-- エラー通知 -->
             <InfoBar
                 x:Name="LastErrorBar"
+                x:Uid="DashboardPage_LastErrorBar"
                 IsClosable="True"
                 IsOpen="False"
-                Severity="Error"
-                Title="最終エラー" />
+                Severity="Error" />
         </StackPanel>
     </ScrollViewer>
 </Page>

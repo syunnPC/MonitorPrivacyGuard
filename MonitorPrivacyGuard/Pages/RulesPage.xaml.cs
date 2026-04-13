@@ -14,6 +14,11 @@ namespace MonitorPrivacyGuard.Pages;
 
 public sealed partial class RulesPage : Page
 {
+    private const string DefaultSolidColor = "#101010";
+    private const byte DefaultOpacity = 230;
+    private const int DefaultBlurRadius = 24;
+    private const int MaxBlurRadius = 128;
+
     public RulesPage()
     {
         InitializeComponent();
@@ -22,8 +27,10 @@ public sealed partial class RulesPage : Page
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        ToolTipService.SetToolTip(RefreshRunningAppsButton, LocalizedResources.GetString("Rules.RefreshRunningAppsTooltip"));
+        ToolTipService.SetToolTip(UseRunningAppButton, LocalizedResources.GetString("Rules.UseRunningAppTooltip"));
         RefreshRules();
-        RefreshScreens();
+        RefreshMonitors();
         RefreshRunningApps();
     }
 
@@ -37,16 +44,7 @@ public sealed partial class RulesPage : Page
 
     private void NewRuleButton_Click(object sender, RoutedEventArgs e)
     {
-        RulesListView.SelectedItem = null;
-        DisplayNameTextBox.Text = string.Empty;
-        ExePathTextBox.Text = string.Empty;
-        ListModeComboBox.SelectedIndex = 1;
-        EffectTypeComboBox.SelectedIndex = 0;
-        ColorTextBox.Text = "#101010";
-        OpacitySlider.Value = 230;
-        BlurRadiusSlider.Value = 24;
-        ScreenListView.SelectedItems.Clear();
-        UpdateColorPreview("#101010");
+        ResetEditor();
     }
 
     private void DeleteRuleButton_Click(object sender, RoutedEventArgs e)
@@ -104,7 +102,7 @@ public sealed partial class RulesPage : Page
         string executablePath = ExePathTextBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(executablePath))
         {
-            ServiceLocator.Log.Warning("UI", "実行ファイルが指定されていません");
+            ServiceLocator.Log.Warning("UI", LocalizedResources.GetString("Rules.Log.ExecutablePathMissing"));
             return;
         }
 
@@ -114,12 +112,12 @@ public sealed partial class RulesPage : Page
             : DisplayNameTextBox.Text.Trim();
         rule.ExecutablePath = executablePath;
         rule.ListMode = ListModeComboBox.SelectedIndex == 0 ? ListMode.Whitelist : ListMode.Blacklist;
-        rule.EffectType = (EffectType)Math.Max(0, EffectTypeComboBox.SelectedIndex);
-        rule.EffectParameters.SolidColor = string.IsNullOrWhiteSpace(ColorTextBox.Text) ? "#101010" : ColorTextBox.Text.Trim();
+        rule.EffectType = (EffectType)Math.Clamp(EffectTypeComboBox.SelectedIndex, 0, (int)EffectType.PseudoTransparentExperimental);
+        rule.EffectParameters.SolidColor = NormalizeColorText(ColorTextBox.Text);
         rule.EffectParameters.Opacity = (byte)Math.Clamp((int)Math.Round(OpacitySlider.Value), 0, 255);
-        rule.EffectParameters.BlurRadius = Math.Clamp((int)Math.Round(BlurRadiusSlider.Value), 0, 128);
-        rule.TargetScreens = ScreenListView.SelectedItems.OfType<ScreenDescriptor>()
-            .Select(screen => screen.ScreenId)
+        rule.EffectParameters.BlurRadius = Math.Clamp((int)Math.Round(BlurRadiusSlider.Value), 0, MaxBlurRadius);
+        rule.TargetMonitors = MonitorListView.SelectedItems.OfType<MonitorDescriptor>()
+            .Select(screen => screen.MonitorId)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -142,7 +140,7 @@ public sealed partial class RulesPage : Page
     {
         if (OpacityLabel is not null)
         {
-            OpacityLabel.Text = $"不透明度: {(int)Math.Round(e.NewValue)}";
+            OpacityLabel.Text = LocalizedResources.Format("Rules.OpacityLabelFormat", (int)Math.Round(e.NewValue));
         }
     }
 
@@ -150,7 +148,7 @@ public sealed partial class RulesPage : Page
     {
         if (BlurRadiusLabel is not null)
         {
-            BlurRadiusLabel.Text = $"ぼかし半径: {(int)Math.Round(e.NewValue)}";
+            BlurRadiusLabel.Text = LocalizedResources.Format("Rules.BlurRadiusLabelFormat", (int)Math.Round(e.NewValue));
         }
     }
 
@@ -164,18 +162,19 @@ public sealed partial class RulesPage : Page
         DisplayNameTextBox.Text = rule.DisplayName;
         ExePathTextBox.Text = rule.ExecutablePath;
         ListModeComboBox.SelectedIndex = rule.ListMode == ListMode.Whitelist ? 0 : 1;
-        EffectTypeComboBox.SelectedIndex = (int)rule.EffectType;
-        ColorTextBox.Text = rule.EffectParameters.SolidColor;
+        int maxEffectTypeIndex = Math.Max(0, EffectTypeComboBox.Items.Count - 1);
+        EffectTypeComboBox.SelectedIndex = Math.Clamp((int)rule.EffectType, 0, maxEffectTypeIndex);
+        ColorTextBox.Text = NormalizeColorText(rule.EffectParameters.SolidColor);
         OpacitySlider.Value = rule.EffectParameters.Opacity;
-        BlurRadiusSlider.Value = Math.Clamp(rule.EffectParameters.BlurRadius, 0, 128);
-        ScreenListView.SelectedItems.Clear();
-        UpdateColorPreview(rule.EffectParameters.SolidColor);
+        BlurRadiusSlider.Value = Math.Clamp(rule.EffectParameters.BlurRadius, 0, MaxBlurRadius);
+        MonitorListView.SelectedItems.Clear();
+        UpdateColorPreview(ColorTextBox.Text);
 
-        foreach (ScreenDescriptor screen in ScreenListView.Items.OfType<ScreenDescriptor>())
+        foreach (MonitorDescriptor screen in MonitorListView.Items.OfType<MonitorDescriptor>())
         {
-            if (rule.TargetScreens.Contains(screen.ScreenId, StringComparer.OrdinalIgnoreCase))
+            if (rule.TargetMonitors.Contains(screen.MonitorId, StringComparer.OrdinalIgnoreCase))
             {
-                ScreenListView.SelectedItems.Add(screen);
+                MonitorListView.SelectedItems.Add(screen);
             }
         }
     }
@@ -197,9 +196,9 @@ public sealed partial class RulesPage : Page
         RunningAppsComboBox.ItemsSource = ServiceLocator.Engine.GetRunningWindows();
     }
 
-    private void RefreshScreens()
+    private void RefreshMonitors()
     {
-        ScreenListView.ItemsSource = ServiceLocator.Engine.GetScreens();
+        MonitorListView.ItemsSource = ServiceLocator.Engine.GetMonitors();
 
         if (RulesListView.SelectedItem is AppRule rule)
         {
@@ -214,19 +213,79 @@ public sealed partial class RulesPage : Page
             return;
         }
 
-        try
+        if (TryParseRgbColor(colorText, out byte red, out byte green, out byte blue))
         {
-            if (colorText.Length is 7 && colorText.StartsWith('#'))
+            ColorPreview.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, red, green, blue));
+        }
+    }
+
+    private void ResetEditor()
+    {
+        RulesListView.SelectedItem = null;
+        DisplayNameTextBox.Text = string.Empty;
+        ExePathTextBox.Text = string.Empty;
+        ListModeComboBox.SelectedIndex = 1;
+        EffectTypeComboBox.SelectedIndex = 0;
+        ColorTextBox.Text = DefaultSolidColor;
+        OpacitySlider.Value = DefaultOpacity;
+        BlurRadiusSlider.Value = DefaultBlurRadius;
+        MonitorListView.SelectedItems.Clear();
+        UpdateColorPreview(DefaultSolidColor);
+    }
+
+    private static string NormalizeColorText(string colorText)
+    {
+        return TryParseRgbColor(colorText, out byte red, out byte green, out byte blue)
+            ? $"#{red:X2}{green:X2}{blue:X2}"
+            : DefaultSolidColor;
+    }
+
+    private static bool TryParseRgbColor(string colorText, out byte red, out byte green, out byte blue)
+    {
+        red = 0;
+        green = 0;
+        blue = 0;
+        if (string.IsNullOrWhiteSpace(colorText))
+        {
+            return false;
+        }
+
+        ReadOnlySpan<char> value = colorText.AsSpan().Trim();
+        if (value.Length == 7 && value[0] == '#')
+        {
+            return byte.TryParse(value.Slice(1, 2), System.Globalization.NumberStyles.AllowHexSpecifier, provider: null, out red) &&
+                byte.TryParse(value.Slice(3, 2), System.Globalization.NumberStyles.AllowHexSpecifier, provider: null, out green) &&
+                byte.TryParse(value.Slice(5, 2), System.Globalization.NumberStyles.AllowHexSpecifier, provider: null, out blue);
+        }
+
+        if (value.Length == 4 && value[0] == '#')
+        {
+            if (!TryParseHexNibble(value[1], out byte redNibble) ||
+                !TryParseHexNibble(value[2], out byte greenNibble) ||
+                !TryParseHexNibble(value[3], out byte blueNibble))
             {
-                byte r = Convert.ToByte(colorText.Substring(1, 2), 16);
-                byte g = Convert.ToByte(colorText.Substring(3, 2), 16);
-                byte b = Convert.ToByte(colorText.Substring(5, 2), 16);
-                ColorPreview.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, r, g, b));
+                return false;
             }
+
+            red = (byte)((redNibble << 4) | redNibble);
+            green = (byte)((greenNibble << 4) | greenNibble);
+            blue = (byte)((blueNibble << 4) | blueNibble);
+            return true;
         }
-        catch
+
+        return false;
+    }
+
+    private static bool TryParseHexNibble(char value, out byte nibble)
+    {
+        nibble = value switch
         {
-            // 無効な色文字列は無視
-        }
+            >= '0' and <= '9' => (byte)(value - '0'),
+            >= 'A' and <= 'F' => (byte)(value - 'A' + 10),
+            >= 'a' and <= 'f' => (byte)(value - 'a' + 10),
+            _ => byte.MaxValue
+        };
+
+        return nibble != byte.MaxValue;
     }
 }

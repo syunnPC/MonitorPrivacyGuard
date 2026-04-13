@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 using System.Threading;
 using MonitorPrivacyGuard.Models;
 using MonitorPrivacyGuard.Serialization;
@@ -32,8 +33,16 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         CheckResult(NativeMethods.MpgStart(), "Core の開始に失敗しました");
-        UpdateConfiguration(configuration);
-        _snapshotTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        try
+        {
+            UpdateConfiguration(configuration);
+            _snapshotTimer.Change(TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        }
+        catch
+        {
+            NativeMethods.MpgStop();
+            throw;
+        }
     }
 
     public void UpdateConfiguration(GuardConfiguration configuration)
@@ -47,14 +56,19 @@ public sealed class NativeProtectionEngine : IDisposable
 
         foreach (AppRule rule in configuration.Rules)
         {
-            string targetScreens = string.Join('|', rule.TargetScreens);
+            string targetMonitors = string.Join(
+                '|',
+                rule.TargetMonitors
+                    .Where(monitorId => !string.IsNullOrWhiteSpace(monitorId))
+                    .Select(monitorId => monitorId.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
             CheckResult(
                 NativeMethods.MpgAddRule(
                     rule.RuleId,
                     rule.DisplayName,
                     rule.ExecutablePath,
                     (int)rule.ListMode,
-                    targetScreens,
+                    targetMonitors,
                     (int)rule.EffectType,
                     rule.EffectParameters.SolidColor,
                     rule.EffectParameters.Opacity,
@@ -77,7 +91,11 @@ public sealed class NativeProtectionEngine : IDisposable
     {
         ThrowIfDisposed();
         string json = ReadNativeString(NativeMethods.MpgGetRunningWindowsJson);
-        return JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeRunningWindowDto)?
+        List<NativeRunningWindowDto>? windows = DeserializeNativeJson(
+            json,
+            NativeJsonContext.Default.ListNativeRunningWindowDto,
+            "実行中ウィンドウ");
+        return windows?
             .Select(window => new RunningWindowInfo(
                 new IntPtr(window.Hwnd),
                 window.ProcessId,
@@ -88,21 +106,25 @@ public sealed class NativeProtectionEngine : IDisposable
             .ToList() ?? [];
     }
 
-    public IReadOnlyList<ScreenDescriptor> GetScreens()
+    public IReadOnlyList<MonitorDescriptor> GetMonitors()
     {
         ThrowIfDisposed();
-        string json = ReadNativeString(NativeMethods.MpgGetScreensJson);
-        List<ScreenDescriptor> screens = JsonSerializer.Deserialize(json, NativeJsonContext.Default.ListNativeScreenDto)?
-            .Select(screen => new ScreenDescriptor(
-                screen.ScreenId ?? string.Empty,
-                screen.DeviceName ?? string.Empty,
-                screen.Bounds,
-                screen.WorkArea,
-                screen.IsPrimary,
-                screen.TopologyGeneration))
+        string json = ReadNativeString(NativeMethods.MpgGetMonitorsJson);
+        List<NativeMonitorDto>? nativeMonitors = DeserializeNativeJson(
+            json,
+            NativeJsonContext.Default.ListNativeMonitorDto,
+            "モニター一覧");
+        List<MonitorDescriptor> monitors = nativeMonitors?
+            .Select(monitor => new MonitorDescriptor(
+                monitor.MonitorId ?? string.Empty,
+                monitor.DeviceName ?? string.Empty,
+                monitor.Bounds,
+                monitor.WorkArea,
+                monitor.IsPrimary,
+                monitor.TopologyGeneration))
             .ToList() ?? [];
 
-        return NormalizePrimaryScreens(screens);
+        return NormalizePrimaryMonitors(monitors);
     }
 
     public void Dispose()
@@ -128,7 +150,10 @@ public sealed class NativeProtectionEngine : IDisposable
         try
         {
             string json = ReadNativeString(NativeMethods.MpgGetSnapshotJson);
-            NativeSnapshotDto? snapshot = JsonSerializer.Deserialize(json, NativeJsonContext.Default.NativeSnapshotDto);
+            NativeSnapshotDto? snapshot = DeserializeNativeJson(
+                json,
+                NativeJsonContext.Default.NativeSnapshotDto,
+                "スナップショット");
             if (snapshot is null)
             {
                 return;
@@ -145,8 +170,8 @@ public sealed class NativeProtectionEngine : IDisposable
                     new IntPtr(window.Hwnd),
                     window.WindowTitle ?? string.Empty,
                     window.CurrentBounds,
-                    window.IntersectingScreens,
-                    (EffectType)window.EffectType,
+                    window.IntersectingMonitors,
+                    ToManagedEffectType(window.EffectType),
                     DateTimeOffset.Now)).ToList());
 
             SnapshotUpdated?.Invoke(this, managedSnapshot);
@@ -157,7 +182,7 @@ public sealed class NativeProtectionEngine : IDisposable
         }
     }
 
-    private void OnNativeLog(int level, string module, string message, string ruleId, long hwnd, int processId, string screenId)
+    private void OnNativeLog(int level, string module, string message, string ruleId, long hwnd, int processId, string monitorId)
     {
         _log.Write(
             module,
@@ -166,7 +191,7 @@ public sealed class NativeProtectionEngine : IDisposable
             string.IsNullOrWhiteSpace(ruleId) ? null : ruleId,
             hwnd == 0 ? null : new IntPtr(hwnd),
             processId == 0 ? null : processId,
-            string.IsNullOrWhiteSpace(screenId) ? null : screenId);
+            string.IsNullOrWhiteSpace(monitorId) ? null : monitorId);
     }
 
     private static string ReadNativeString(Func<IntPtr> nativeCall)
@@ -187,13 +212,13 @@ public sealed class NativeProtectionEngine : IDisposable
         }
     }
 
-    private static IReadOnlyList<ScreenDescriptor> NormalizePrimaryScreens(List<ScreenDescriptor> screens)
+    private static IReadOnlyList<MonitorDescriptor> NormalizePrimaryMonitors(List<MonitorDescriptor> monitors)
     {
         bool primaryFound = false;
-        for (int index = 0; index < screens.Count; index++)
+        for (int index = 0; index < monitors.Count; index++)
         {
-            ScreenDescriptor screen = screens[index];
-            if (!screen.IsPrimary)
+            MonitorDescriptor monitor = monitors[index];
+            if (!monitor.IsPrimary)
             {
                 continue;
             }
@@ -204,10 +229,41 @@ public sealed class NativeProtectionEngine : IDisposable
                 continue;
             }
 
-            screens[index] = screen with { IsPrimary = false };
+            monitors[index] = monitor with { IsPrimary = false };
         }
 
-        return screens;
+        return monitors;
+    }
+
+    private static T? DeserializeNativeJson<T>(
+        string json,
+        JsonTypeInfo<T> typeInfo,
+        string payloadName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return default;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(json, typeInfo);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidOperationException($"Core から取得した {payloadName} JSON の解析に失敗しました。", exception);
+        }
+    }
+
+    private static EffectType ToManagedEffectType(int effectType)
+    {
+        return effectType switch
+        {
+            (int)EffectType.SolidFill => EffectType.SolidFill,
+            (int)EffectType.Blur => EffectType.Blur,
+            (int)EffectType.PseudoTransparentExperimental => EffectType.PseudoTransparentExperimental,
+            _ => EffectType.SolidFill
+        };
     }
 
     private static void CheckResult(int result, string message)
@@ -231,7 +287,7 @@ public sealed class NativeProtectionEngine : IDisposable
         string ruleId,
         long hwnd,
         int processId,
-        string screenId);
+        string monitorId);
 
     private static partial class NativeMethods
     {
@@ -262,7 +318,7 @@ public sealed class NativeProtectionEngine : IDisposable
             string displayName,
             string executablePath,
             int listMode,
-            string targetScreens,
+            string targetMonitors,
             int effectType,
             string solidColor,
             int opacity,
@@ -276,7 +332,7 @@ public sealed class NativeProtectionEngine : IDisposable
         internal static extern IntPtr MpgGetRunningWindowsJson();
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
-        internal static extern IntPtr MpgGetScreensJson();
+        internal static extern IntPtr MpgGetMonitorsJson();
 
         [DllImport("MonitorPrivacyGuard.Core.dll", CallingConvention = CallingConvention.StdCall)]
         internal static extern IntPtr MpgGetSnapshotJson();

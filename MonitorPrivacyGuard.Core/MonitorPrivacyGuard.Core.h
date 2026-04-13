@@ -13,7 +13,7 @@ using MpgLogCallback = void(__stdcall*)(
     const wchar_t* ruleId,
     long long hwnd,
     int processId,
-    const wchar_t* screenId);
+    const wchar_t* monitorId);
 
 MPG_API int __stdcall MpgStart();
 MPG_API int __stdcall MpgStop();
@@ -27,7 +27,7 @@ MPG_API int __stdcall MpgAddRule(
     const wchar_t* displayName,
     const wchar_t* executablePath,
     int listMode,
-    const wchar_t* targetScreens,
+    const wchar_t* targetMonitors,
     int effectType,
     const wchar_t* solidColor,
     int opacity,
@@ -35,6 +35,6 @@ MPG_API int __stdcall MpgAddRule(
     int isEnabled);
 MPG_API int __stdcall MpgRequestEvaluation();
 MPG_API wchar_t* __stdcall MpgGetRunningWindowsJson();
-MPG_API wchar_t* __stdcall MpgGetScreensJson();
+MPG_API wchar_t* __stdcall MpgGetMonitorsJson();
 MPG_API wchar_t* __stdcall MpgGetSnapshotJson();
 MPG_API void __stdcall MpgFreeString(wchar_t* value);

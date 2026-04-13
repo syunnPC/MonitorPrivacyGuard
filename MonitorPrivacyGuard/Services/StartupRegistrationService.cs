@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Security;
 using Microsoft.Win32;
 using MonitorPrivacyGuard.Models;
 
@@ -43,7 +45,11 @@ public static class StartupRegistrationService
 
             key.SetValue(ValueName, command, RegistryValueKind.String);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (
+            exception is IOException or
+            UnauthorizedAccessException or
+            SecurityException or
+            ObjectDisposedException)
         {
             log.Error("Config", "Windows 起動時スタートの設定更新に失敗しました", exception);
         }

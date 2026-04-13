@@ -31,22 +31,6 @@ public sealed class BoolToEnabledBrushConverter : IValueConverter
 }
 
 /// <summary>
-/// bool (IsPrimary) を「プライマリ」/「セカンダリ」テキストに変換する。
-/// </summary>
-public sealed class BoolToPrimaryTextConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        return value is bool isPrimary && isPrimary ? "プライマリ" : "セカンダリ";
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language)
-    {
-        throw new NotSupportedException();
-    }
-}
-
-/// <summary>
 /// bool を表示/非表示に変換する。
 /// </summary>
 public sealed class BoolToVisibilityConverter : IValueConverter
@@ -63,9 +47,9 @@ public sealed class BoolToVisibilityConverter : IValueConverter
 }
 
 /// <summary>
-/// ScreensText ("-" か否か) で交差状態のブラシを返す。
+/// MonitorsText ("-" か否か) で交差状態のブラシを返す。
 /// </summary>
-public sealed class ScreensToStatusBrushConverter : IValueConverter
+public sealed class MonitorsToStatusBrushConverter : IValueConverter
 {
     private static readonly SolidColorBrush s_intersectingBrush = new(Windows.UI.Color.FromArgb(255, 255, 152, 0));
     private static readonly SolidColorBrush s_noIntersectionBrush = new(Windows.UI.Color.FromArgb(255, 158, 158, 158));

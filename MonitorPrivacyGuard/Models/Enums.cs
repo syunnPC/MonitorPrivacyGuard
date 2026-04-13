@@ -28,3 +28,10 @@ public enum CloseButtonBehavior
     MinimizeToTray,
     ExitApplication
 }
+
+public enum AppThemeMode
+{
+    System,
+    Dark,
+    Light
+}

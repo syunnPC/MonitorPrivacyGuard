@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using MonitorPrivacyGuard.Services;
 
 namespace MonitorPrivacyGuard.Models;
 
@@ -14,6 +15,10 @@ public sealed class GuardConfiguration
     public bool RunElevatedForHighIntegrityTargets { get; set; }
 
     public CloseButtonBehavior CloseButtonBehavior { get; set; } = CloseButtonBehavior.Ask;
+
+    public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
+
+    public string UiLanguageTag { get; set; } = "ja-JP";
 
     public int TrackingIntervalMs { get; set; } = 250;
 
@@ -30,7 +35,7 @@ public sealed class AppRule
 
     public ListMode ListMode { get; set; } = ListMode.Blacklist;
 
-    public List<string> TargetScreens { get; set; } = [];
+    public List<string> TargetMonitors { get; set; } = [];
 
     public EffectType EffectType { get; set; } = EffectType.SolidFill;
 
@@ -42,8 +47,18 @@ public sealed class AppRule
     {
         get
         {
-            string mode = ListMode == ListMode.Blacklist ? "禁止" : "許可";
-            return $"{mode}: {TargetScreens.Count} screen(s), {EffectType}";
+            string mode = ListMode == ListMode.Blacklist
+                ? LocalizedResources.GetString("Rules.ModeBlacklistShort")
+                : LocalizedResources.GetString("Rules.ModeWhitelistShort");
+            string effect = EffectType switch
+            {
+                EffectType.SolidFill => LocalizedResources.GetString("Rules.EffectTypeSolidFill"),
+                EffectType.Blur => LocalizedResources.GetString("Rules.EffectTypeBlur"),
+                EffectType.PseudoTransparentExperimental => LocalizedResources.GetString("Rules.EffectTypePseudoTransparent"),
+                _ => EffectType.ToString()
+            };
+
+            return LocalizedResources.Format("Rules.RuleSummaryFormat", mode, TargetMonitors.Count, effect);
         }
     }
 }
@@ -57,8 +72,8 @@ public sealed class EffectParameters
     public int BlurRadius { get; set; } = 24;
 }
 
-public sealed record ScreenDescriptor(
-    string ScreenId,
+public sealed record MonitorDescriptor(
+    string MonitorId,
     string DeviceName,
     NativeRect Bounds,
     NativeRect WorkArea,
@@ -85,7 +100,7 @@ public sealed record ProtectedWindowStatus(
     IntPtr Hwnd,
     string WindowTitle,
     NativeRect CurrentBounds,
-    IReadOnlyList<string> IntersectingScreens,
+    IReadOnlyList<string> IntersectingMonitors,
     EffectType EffectType,
     DateTimeOffset UpdatedAt)
 {
@@ -93,7 +108,7 @@ public sealed record ProtectedWindowStatus(
 
     public string BoundsText => $"{CurrentBounds.Left},{CurrentBounds.Top} {CurrentBounds.Width}x{CurrentBounds.Height}";
 
-    public string ScreensText => IntersectingScreens.Count == 0 ? "-" : string.Join(", ", IntersectingScreens);
+    public string MonitorsText => IntersectingMonitors.Count == 0 ? "-" : string.Join(", ", IntersectingMonitors);
 }
 
 public sealed record GuardLogEntry(
@@ -104,7 +119,7 @@ public sealed record GuardLogEntry(
     string? RuleId = null,
     IntPtr? Hwnd = null,
     int? ProcessId = null,
-    string? ScreenId = null)
+    string? MonitorId = null)
 {
     public string TimestampText => Timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
 }

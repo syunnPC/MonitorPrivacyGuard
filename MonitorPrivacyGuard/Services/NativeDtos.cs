@@ -18,9 +18,9 @@ internal sealed class NativeRunningWindowDto
     public NativeRect Bounds { get; set; }
 }
 
-internal sealed class NativeScreenDto
+internal sealed class NativeMonitorDto
 {
-    public string? ScreenId { get; set; }
+    public string? MonitorId { get; set; }
 
     public string? DeviceName { get; set; }
 
@@ -58,7 +58,7 @@ internal sealed class NativeProtectedWindowStatusDto
 
     public NativeRect CurrentBounds { get; set; }
 
-    public List<string> IntersectingScreens { get; set; } = [];
+    public List<string> IntersectingMonitors { get; set; } = [];
 
     public int EffectType { get; set; }
 }

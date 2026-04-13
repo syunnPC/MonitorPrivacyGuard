@@ -60,7 +60,7 @@ public sealed class GuardLogService
         string? ruleId = null,
         IntPtr? hwnd = null,
         int? processId = null,
-        string? screenId = null)
+        string? monitorId = null)
     {
         GuardLogEntry entry = new(
             DateTimeOffset.Now,
@@ -70,7 +70,7 @@ public sealed class GuardLogService
             ruleId,
             hwnd,
             processId,
-            screenId);
+            monitorId);
 
         lock (_syncRoot)
         {
@@ -87,7 +87,7 @@ public sealed class GuardLogService
                 entry.RuleId,
                 entry.Hwnd?.ToInt64(),
                 entry.ProcessId,
-                entry.ScreenId);
+                entry.MonitorId);
 
             WriteLogRecord(record);
         }

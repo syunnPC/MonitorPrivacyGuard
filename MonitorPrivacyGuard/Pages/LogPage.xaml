@@ -16,9 +16,9 @@
 
         <!-- ヘッダー -->
         <TextBlock
+            x:Uid="LogPage_Title"
             FontSize="28"
-            FontWeight="SemiBold"
-            Text="ログ" />
+            FontWeight="SemiBold" />
 
         <!-- フィルタバー -->
         <Border
@@ -30,29 +30,29 @@
             CornerRadius="8">
             <StackPanel Orientation="Horizontal" Spacing="12">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock VerticalAlignment="Center" Text="レベル:" />
+                    <TextBlock x:Uid="LogPage_LevelLabel" VerticalAlignment="Center" />
                     <ComboBox
                         x:Name="LevelFilterComboBox"
                         MinWidth="120"
                         SelectedIndex="0"
                         SelectionChanged="LevelFilterComboBox_SelectionChanged">
-                        <ComboBoxItem Content="すべて" />
-                        <ComboBoxItem Content="Trace" />
-                        <ComboBoxItem Content="Info" />
-                        <ComboBoxItem Content="Warning" />
-                        <ComboBoxItem Content="Error" />
-                        <ComboBoxItem Content="Critical" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterAllItem" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterTraceItem" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterInfoItem" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterWarningItem" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterErrorItem" />
+                        <ComboBoxItem x:Uid="LogPage_LevelFilterCriticalItem" />
                     </ComboBox>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <TextBlock VerticalAlignment="Center" Text="モジュール:" />
+                    <TextBlock x:Uid="LogPage_ModuleLabel" VerticalAlignment="Center" />
                     <ComboBox
                         x:Name="ModuleFilterComboBox"
                         MinWidth="140"
                         SelectedIndex="0"
                         SelectionChanged="ModuleFilterComboBox_SelectionChanged">
-                        <ComboBoxItem Content="すべて" />
+                        <ComboBoxItem x:Uid="LogPage_ModuleFilterAllItem" />
                     </ComboBox>
                 </StackPanel>
 
@@ -62,7 +62,7 @@
                             FontFamily="{ThemeResource SymbolThemeFontFamily}"
                             FontSize="14"
                             Glyph="&#xE74D;" />
-                        <TextBlock Text="クリア" />
+                        <TextBlock x:Uid="LogPage_ClearButtonText" />
                     </StackPanel>
                 </Button>
             </StackPanel>

@@ -10,9 +10,9 @@
     <ScrollViewer Padding="36,28,36,24">
         <StackPanel Spacing="24">
             <TextBlock
+                x:Uid="SettingsPage_Title"
                 FontSize="28"
-                FontWeight="SemiBold"
-                Text="設定" />
+                FontWeight="SemiBold" />
 
             <Border
                 Padding="24,20"
@@ -22,9 +22,9 @@
                 CornerRadius="8">
                 <StackPanel Spacing="18">
                     <TextBlock
+                        x:Uid="SettingsPage_StartupSectionTitle"
                         FontSize="18"
-                        FontWeight="SemiBold"
-                        Text="起動" />
+                        FontWeight="SemiBold" />
 
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
@@ -33,10 +33,10 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock FontWeight="SemiBold" Text="Windows 起動時にスタート" />
+                            <TextBlock x:Uid="SettingsPage_StartWithWindowsTitle" FontWeight="SemiBold" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="サインイン時に Monitor Privacy Guard を自動で起動します。" />
+                                x:Uid="SettingsPage_StartWithWindowsDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
                         <ToggleSwitch
@@ -53,10 +53,10 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock FontWeight="SemiBold" Text="起動時は最小化して起動" />
+                            <TextBlock x:Uid="SettingsPage_StartMinimizedTitle" FontWeight="SemiBold" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="起動後は設定画面を開かず、通知領域に常駐します。" />
+                                x:Uid="SettingsPage_StartMinimizedDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
                         <ToggleSwitch
@@ -73,11 +73,11 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock FontWeight="SemiBold" Text="昇格して実行する" />
+                            <TextBlock x:Uid="SettingsPage_RunElevatedTitle" FontWeight="SemiBold" />
                             <TextBlock
+                                x:Uid="SettingsPage_RunElevatedDescription"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap"
-                                Text="タスク マネージャーなど高整合性プロセスを保護するため、UAC で昇格したヘルパーを起動します。" />
+                                TextWrapping="Wrap" />
                         </StackPanel>
 
                         <ToggleSwitch
@@ -94,10 +94,10 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock FontWeight="SemiBold" Text="閉じるボタンの動作" />
+                            <TextBlock x:Uid="SettingsPage_CloseBehaviorTitle" FontWeight="SemiBold" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="設定画面の閉じるボタンを押したときの動作を選びます。" />
+                                x:Uid="SettingsPage_CloseBehaviorDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
                         <ComboBox
@@ -105,9 +105,9 @@
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="CloseBehaviorComboBox_SelectionChanged">
-                            <ComboBoxItem Content="毎回確認" />
-                            <ComboBoxItem Content="タスクトレイに最小化" />
-                            <ComboBoxItem Content="完全に終了" />
+                            <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorAskItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorMinimizeItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_CloseBehaviorExitItem" />
                         </ComboBox>
                     </Grid>
 
@@ -118,10 +118,57 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="4">
-                            <TextBlock FontWeight="SemiBold" Text="追従スピード" />
+                            <TextBlock x:Uid="SettingsPage_ThemeModeTitle" FontWeight="SemiBold" />
                             <TextBlock
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="ウィンドウ移動/サイズ変更への追従間隔を選択します。" />
+                                x:Uid="SettingsPage_ThemeModeDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+
+                        <ComboBox
+                            x:Name="ThemeModeComboBox"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="ThemeModeComboBox_SelectionChanged">
+                            <ComboBoxItem x:Uid="SettingsPage_ThemeModeSystemItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_ThemeModeDarkItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_ThemeModeLightItem" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="260" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="SettingsPage_LanguageTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Uid="SettingsPage_LanguageDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+
+                        <ComboBox
+                            x:Name="LanguageComboBox"
+                            Grid.Column="1"
+                            HorizontalAlignment="Stretch"
+                            SelectionChanged="LanguageComboBox_SelectionChanged">
+                            <ComboBoxItem x:Uid="SettingsPage_LanguageJapaneseItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_LanguageEnglishItem" />
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="260" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="SettingsPage_TrackingSpeedTitle" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Uid="SettingsPage_TrackingSpeedDescription"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </StackPanel>
 
                         <ComboBox
@@ -129,11 +176,11 @@
                             Grid.Column="1"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="TrackingSpeedComboBox_SelectionChanged">
-                            <ComboBoxItem Content="最速 (100ms)" />
-                            <ComboBoxItem Content="高速 (150ms)" />
-                            <ComboBoxItem Content="標準 (250ms)" />
-                            <ComboBoxItem Content="省電力 (500ms)" />
-                            <ComboBoxItem Content="低負荷 (1000ms)" />
+                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedFastestItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedFastItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedNormalItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedPowerSavingItem" />
+                            <ComboBoxItem x:Uid="SettingsPage_TrackingSpeedLowLoadItem" />
                         </ComboBox>
                     </Grid>
                 </StackPanel>
@@ -141,10 +188,10 @@
 
             <InfoBar
                 x:Name="SettingsInfoBar"
+                x:Uid="SettingsPage_SettingsInfoBar"
                 IsClosable="True"
                 IsOpen="False"
-                Severity="Success"
-                Title="設定を保存しました" />
+                Severity="Success" />
         </StackPanel>
     </ScrollViewer>
 </Page>

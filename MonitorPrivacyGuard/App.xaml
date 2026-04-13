@@ -14,9 +14,8 @@
 
             <!-- グローバルコンバーター -->
             <converters:BoolToEnabledBrushConverter x:Key="BoolToEnabledBrush" />
-            <converters:BoolToPrimaryTextConverter x:Key="BoolToPrimaryText" />
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibility" />
-            <converters:ScreensToStatusBrushConverter x:Key="ScreensToStatusBrush" />
+            <converters:MonitorsToStatusBrushConverter x:Key="MonitorsToStatusBrush" />
             <converters:LogLevelToBrushConverter x:Key="LogLevelToBrush" />
         </ResourceDictionary>
     </Application.Resources>

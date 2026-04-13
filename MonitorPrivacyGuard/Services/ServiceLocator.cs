@@ -39,16 +39,23 @@ public static class ServiceLocator
 
     public static void SaveConfiguration()
     {
-        ConfigurationStore.Save(Configuration);
-        StartupRegistrationService.Apply(Configuration, Log);
-        ConfigurationChanged?.Invoke(null, EventArgs.Empty);
+        PersistConfiguration(applyToEngine: false);
     }
 
     public static void SaveAndApplyConfiguration()
     {
+        PersistConfiguration(applyToEngine: true);
+    }
+
+    private static void PersistConfiguration(bool applyToEngine)
+    {
         ConfigurationStore.Save(Configuration);
         StartupRegistrationService.Apply(Configuration, Log);
-        Engine.UpdateConfiguration(Configuration);
+        if (applyToEngine)
+        {
+            Engine.UpdateConfiguration(Configuration);
+        }
+
         ConfigurationChanged?.Invoke(null, EventArgs.Empty);
     }
 }

@@ -91,10 +91,17 @@ public sealed partial class LogPage : Page
             return;
         }
 
+        if (ModuleFilterComboBox.SelectedIndex <= 0)
+        {
+            _moduleFilter = null;
+            ApplyFilter();
+            return;
+        }
+
         if (ModuleFilterComboBox.SelectedItem is ComboBoxItem item)
         {
             string text = item.Content?.ToString() ?? string.Empty;
-            _moduleFilter = text == "すべて" ? null : text;
+            _moduleFilter = string.IsNullOrWhiteSpace(text) ? null : text;
         }
 
         ApplyFilter();

@@ -11,7 +11,7 @@ internal sealed partial class ConfigJsonContext : JsonSerializerContext;
 
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(List<NativeRunningWindowDto>))]
-[JsonSerializable(typeof(List<NativeScreenDto>))]
+[JsonSerializable(typeof(List<NativeMonitorDto>))]
 [JsonSerializable(typeof(NativeSnapshotDto))]
 internal sealed partial class NativeJsonContext : JsonSerializerContext;
 

@@ -34,6 +34,8 @@ public sealed partial class SettingsPage : Page
                 CloseButtonBehavior.ExitApplication => 2,
                 _ => 0
             };
+            ThemeModeComboBox.SelectedIndex = GetThemeModeIndex(ServiceLocator.Configuration.ThemeMode);
+            LanguageComboBox.SelectedIndex = GetLanguageIndex(ServiceLocator.Configuration.UiLanguageTag);
             TrackingSpeedComboBox.SelectedIndex = GetTrackingSpeedIndex(ServiceLocator.Configuration.TrackingIntervalMs);
         }
         finally
@@ -53,7 +55,7 @@ public sealed partial class SettingsPage : Page
         ServiceLocator.Configuration.StartMinimized = StartMinimizedToggle.IsOn;
         ServiceLocator.SaveConfiguration();
 
-        SettingsInfoBar.IsOpen = true;
+        ShowInfoBar("Settings.Info.SavedMessage");
     }
 
     private void RunElevatedToggle_Toggled(object sender, RoutedEventArgs e)
@@ -66,7 +68,7 @@ public sealed partial class SettingsPage : Page
         ServiceLocator.Configuration.RunElevatedForHighIntegrityTargets = RunElevatedToggle.IsOn;
         ServiceLocator.SaveConfiguration();
 
-        SettingsInfoBar.IsOpen = true;
+        ShowInfoBar("Settings.Info.SavedMessage");
     }
 
     private void CloseBehaviorComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -84,7 +86,49 @@ public sealed partial class SettingsPage : Page
         };
         ServiceLocator.SaveConfiguration();
 
-        SettingsInfoBar.IsOpen = true;
+        ShowInfoBar("Settings.Info.SavedMessage");
+    }
+
+    private void ThemeModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        AppThemeMode selectedThemeMode = GetThemeMode(ThemeModeComboBox.SelectedIndex);
+        if (ServiceLocator.Configuration.ThemeMode == selectedThemeMode)
+        {
+            return;
+        }
+
+        ServiceLocator.Configuration.ThemeMode = selectedThemeMode;
+        ServiceLocator.SaveConfiguration();
+
+        ShowInfoBar("Settings.Info.ThemeChangedMessage");
+    }
+
+    private void LanguageComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        string selectedLanguageTag = GetLanguageTag(LanguageComboBox.SelectedIndex);
+        if (string.Equals(
+            LocalizedResources.NormalizeLanguageTag(ServiceLocator.Configuration.UiLanguageTag),
+            selectedLanguageTag,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        ServiceLocator.Configuration.UiLanguageTag = selectedLanguageTag;
+        LocalizedResources.ApplyLanguage(selectedLanguageTag);
+        ServiceLocator.SaveConfiguration();
+
+        ShowInfoBar("Settings.Info.LanguageChangedMessage", InfoBarSeverity.Informational);
     }
 
     private void TrackingSpeedComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -104,7 +148,52 @@ public sealed partial class SettingsPage : Page
         ServiceLocator.Configuration.TrackingIntervalMs = trackingInterval;
         ServiceLocator.SaveAndApplyConfiguration();
 
+        ShowInfoBar("Settings.Info.SavedMessage");
+    }
+
+    private void ShowInfoBar(string messageResourceKey, InfoBarSeverity severity = InfoBarSeverity.Success)
+    {
+        SettingsInfoBar.Severity = severity;
+        SettingsInfoBar.Title = LocalizedResources.GetString("Settings.Info.Title");
+        SettingsInfoBar.Message = LocalizedResources.GetString(messageResourceKey);
         SettingsInfoBar.IsOpen = true;
+    }
+
+    private static int GetThemeModeIndex(AppThemeMode themeMode)
+    {
+        return themeMode switch
+        {
+            AppThemeMode.Dark => 1,
+            AppThemeMode.Light => 2,
+            _ => 0
+        };
+    }
+
+    private static AppThemeMode GetThemeMode(int selectedIndex)
+    {
+        return selectedIndex switch
+        {
+            1 => AppThemeMode.Dark,
+            2 => AppThemeMode.Light,
+            _ => AppThemeMode.System
+        };
+    }
+
+    private static int GetLanguageIndex(string languageTag)
+    {
+        return string.Equals(
+            LocalizedResources.NormalizeLanguageTag(languageTag),
+            LocalizedResources.EnglishLanguageTag,
+            StringComparison.OrdinalIgnoreCase)
+            ? 1
+            : 0;
+    }
+
+    private static string GetLanguageTag(int selectedIndex)
+    {
+        return selectedIndex == 1
+            ? LocalizedResources.EnglishLanguageTag
+            : LocalizedResources.JapaneseLanguageTag;
     }
 
     private static int GetTrackingSpeedIndex(int trackingIntervalMs)

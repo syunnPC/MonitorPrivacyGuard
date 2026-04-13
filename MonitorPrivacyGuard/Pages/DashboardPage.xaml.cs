@@ -75,7 +75,7 @@ public sealed partial class DashboardPage : Page
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         ServiceLocator.SaveConfiguration();
-        ServiceLocator.Log.Info("UI", "設定を保存しました");
+        ServiceLocator.Log.Info("UI", LocalizedResources.GetString("Dashboard.Log.SettingsSaved"));
     }
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -94,11 +94,13 @@ public sealed partial class DashboardPage : Page
         }
 
         ServiceLocator.ApplyConfiguration();
-        ServiceLocator.Log.Info("UI", "設定と表示情報を再読み込みしました");
+        ServiceLocator.Log.Info("UI", LocalizedResources.GetString("Dashboard.Log.Reloaded"));
     }
 
     private void UpdateProtectionStatusText()
     {
-        ProtectionStatusText.Text = ProtectionToggle.IsOn ? "保護が有効です" : "保護は停止中です";
+        ProtectionStatusText.Text = ProtectionToggle.IsOn
+            ? LocalizedResources.GetString("Dashboard.ProtectionStatus.Enabled")
+            : LocalizedResources.GetString("Dashboard.ProtectionStatus.Stopped");
     }
 }

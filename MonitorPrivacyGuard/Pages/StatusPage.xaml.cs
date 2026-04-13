@@ -29,8 +29,8 @@ public sealed partial class StatusPage : Page
         DispatcherQueue.TryEnqueue(() =>
         {
             StatusListView.ItemsSource = snapshot.Windows;
-            TrackedSummaryText.Text = $"追跡中: {snapshot.TrackedWindowCount}";
-            OverlaySummaryText.Text = $"オーバーレイ: {snapshot.OverlayCount}";
+            TrackedSummaryText.Text = LocalizedResources.Format("Status.TrackedSummaryFormat", snapshot.TrackedWindowCount);
+            OverlaySummaryText.Text = LocalizedResources.Format("Status.OverlaySummaryFormat", snapshot.OverlayCount);
         });
     }
 }

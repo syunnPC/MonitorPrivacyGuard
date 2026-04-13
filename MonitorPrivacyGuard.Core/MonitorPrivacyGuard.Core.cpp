@@ -174,15 +174,15 @@ struct AppRule
     std::wstring DisplayName{};
     std::wstring ExecutablePath{};
     ListMode RuleListMode{ ListMode::Blacklist };
-    std::set<std::wstring> TargetScreens{};
+    std::set<std::wstring> TargetMonitors{};
     EffectType RuleEffectType{ EffectType::SolidFill };
     EffectParameters Effect{};
     bool IsEnabled{ true };
 };
 
-struct ScreenDescriptor
+struct MonitorDescriptor
 {
-    std::wstring ScreenId{};
+    std::wstring MonitorId{};
     std::wstring DeviceName{};
     std::wstring RawDeviceName{};
     NativeRect Bounds{};
@@ -208,7 +208,7 @@ struct ProtectedWindowStatus
     HWND Hwnd{};
     std::wstring WindowTitle{};
     NativeRect CurrentBounds{};
-    std::vector<std::wstring> IntersectingScreens{};
+    std::vector<std::wstring> IntersectingMonitors{};
     EffectType RuleEffectType{ EffectType::SolidFill };
 };
 
@@ -245,7 +245,7 @@ struct EngineSnapshot
     {
         return ToLower(std::filesystem::weakly_canonical(std::filesystem::path{ path }).wstring());
     }
-    catch (...)
+    catch (const std::filesystem::filesystem_error&)
     {
         return ToLower(std::wstring{ path });
     }
@@ -264,6 +264,17 @@ struct EngineSnapshot
 {
     std::wstring escaped;
     escaped.reserve(value.size() + 8);
+
+    const auto appendControlEscape = [&escaped](wchar_t character) {
+        const unsigned int code = static_cast<unsigned int>(character);
+        const auto toHexDigit = [](unsigned int hex) {
+            return static_cast<wchar_t>(hex < 10 ? (L'0' + hex) : (L'A' + (hex - 10)));
+            };
+
+        escaped += L"\\u00";
+        escaped.push_back(toHexDigit((code >> 4) & 0x0F));
+        escaped.push_back(toHexDigit(code & 0x0F));
+        };
 
     for (const wchar_t character : value)
     {
@@ -285,7 +296,14 @@ struct EngineSnapshot
             escaped += L"\\t";
             break;
         default:
-            escaped += character;
+            if (character < 0x20)
+            {
+                appendControlEscape(character);
+            }
+            else
+            {
+                escaped += character;
+            }
             break;
         }
     }
@@ -346,7 +364,11 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
         const unsigned long rgb = std::stoul(normalized, nullptr, 16);
         return RGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
     }
-    catch (...)
+    catch (const std::invalid_argument&)
+    {
+        return RGB(16, 16, 16);
+    }
+    catch (const std::out_of_range&)
     {
         return RGB(16, 16, 16);
     }
@@ -537,7 +559,7 @@ void AppendRectJson(std::wstringstream& stream, const NativeRect& rect)
     {
         return std::filesystem::path{ path }.stem().wstring();
     }
-    catch (...)
+    catch (const std::filesystem::filesystem_error&)
     {
         return {};
     }
@@ -880,7 +902,7 @@ public:
         m_callback = callback;
     }
 
-    void Write(LogLevel level, std::wstring_view module, std::wstring_view message, std::wstring_view ruleId = {}, HWND hwnd = nullptr, int processId = 0, std::wstring_view screenId = {})
+    void Write(LogLevel level, std::wstring_view module, std::wstring_view message, std::wstring_view ruleId = {}, HWND hwnd = nullptr, int processId = 0, std::wstring_view monitorId = {})
     {
         MpgLogCallback callback = nullptr;
         {
@@ -897,8 +919,8 @@ public:
             const std::wstring moduleValue{ module };
             const std::wstring messageValue{ message };
             const std::wstring ruleIdValue{ ruleId };
-            const std::wstring screenIdValue{ screenId };
-            callback(static_cast<int>(level), moduleValue.c_str(), messageValue.c_str(), ruleIdValue.c_str(), reinterpret_cast<long long>(hwnd), processId, screenIdValue.c_str());
+            const std::wstring monitorIdValue{ monitorId };
+            callback(static_cast<int>(level), moduleValue.c_str(), messageValue.c_str(), ruleIdValue.c_str(), reinterpret_cast<long long>(hwnd), processId, monitorIdValue.c_str());
         }
     }
 
@@ -2004,21 +2026,21 @@ public:
         return stream.str();
     }
 
-    [[nodiscard]] std::wstring GetScreensJson()
+    [[nodiscard]] std::wstring GetMonitorsJson()
     {
-        const auto screens = EnumerateScreens();
+        const auto screens = EnumerateMonitors();
         std::wstringstream stream;
         stream << L'[';
         for (size_t index = 0; index < screens.size(); ++index)
         {
-            const ScreenDescriptor& screen = screens[index];
+            const MonitorDescriptor& screen = screens[index];
             if (index > 0)
             {
                 stream << L',';
             }
 
-            stream << L"{\"ScreenId\":";
-            AppendJsonString(stream, screen.ScreenId);
+            stream << L"{\"MonitorId\":";
+            AppendJsonString(stream, screen.MonitorId);
             stream << L",\"DeviceName\":";
             AppendJsonString(stream, screen.DeviceName);
             stream << L",\"Bounds\":";
@@ -2056,14 +2078,14 @@ public:
             AppendJsonString(stream, status.WindowTitle);
             stream << L",\"CurrentBounds\":";
             AppendRectJson(stream, status.CurrentBounds);
-            stream << L",\"IntersectingScreens\":[";
-            for (size_t screenIndex = 0; screenIndex < status.IntersectingScreens.size(); ++screenIndex)
+            stream << L",\"IntersectingMonitors\":[";
+            for (size_t screenIndex = 0; screenIndex < status.IntersectingMonitors.size(); ++screenIndex)
             {
                 if (screenIndex > 0)
                 {
                     stream << L',';
                 }
-                AppendJsonString(stream, status.IntersectingScreens[screenIndex]);
+                AppendJsonString(stream, status.IntersectingMonitors[screenIndex]);
             }
             stream << L"],\"EffectType\":" << static_cast<int>(status.RuleEffectType) << L'}';
         }
@@ -2094,7 +2116,11 @@ public:
 
         if (!m_isEvaluateMessageQueued.exchange(true))
         {
-            PostMessageW(m_messageWindow, WmEvaluate, 0, 0);
+            if (!PostMessageW(m_messageWindow, WmEvaluate, 0, 0))
+            {
+                m_isEvaluateMessageQueued.store(false);
+                g_log.Write(LogLevel::Warning, L"ProtectionCore", L"評価要求メッセージの送信に失敗しました");
+            }
         }
         else
         {
@@ -2166,14 +2192,14 @@ private:
 
     struct EnumMonitorContext
     {
-        std::vector<ScreenDescriptor>* Screens{};
+        std::vector<MonitorDescriptor>* Monitors{};
         int Generation{};
     };
 
     static BOOL CALLBACK MonitorEnumCallback(HMONITOR monitor, HDC, LPRECT, LPARAM data)
     {
         auto* context = reinterpret_cast<EnumMonitorContext*>(data);
-        if (context == nullptr || context->Screens == nullptr)
+        if (context == nullptr || context->Monitors == nullptr)
         {
             return TRUE;
         }
@@ -2183,7 +2209,7 @@ private:
         if (GetMonitorInfoW(monitor, &monitorInfo))
         {
             std::wstring deviceName{ monitorInfo.szDevice };
-            context->Screens->push_back(ScreenDescriptor{
+            context->Monitors->push_back(MonitorDescriptor{
                 deviceName,
                 deviceName,
                 deviceName,
@@ -2196,21 +2222,21 @@ private:
         return TRUE;
     }
 
-    [[nodiscard]] std::vector<ScreenDescriptor> EnumerateScreens()
+    [[nodiscard]] std::vector<MonitorDescriptor> EnumerateMonitors()
     {
-        std::vector<ScreenDescriptor> screens;
+        std::vector<MonitorDescriptor> screens;
         ++m_topologyGeneration;
         EnumMonitorContext context{ &screens, m_topologyGeneration };
         EnumDisplayMonitors(nullptr, nullptr, MonitorEnumCallback, reinterpret_cast<LPARAM>(&context));
 
-        std::ranges::sort(screens, [](const ScreenDescriptor& first, const ScreenDescriptor& second) {
+        std::ranges::sort(screens, [](const MonitorDescriptor& first, const MonitorDescriptor& second) {
             return first.RawDeviceName < second.RawDeviceName;
             });
 
         for (size_t index = 0; index < screens.size(); ++index)
         {
             std::wstring normalizedName = std::to_wstring(index + 1);
-            screens[index].ScreenId = normalizedName;
+            screens[index].MonitorId = normalizedName;
             screens[index].DeviceName = normalizedName;
         }
 
@@ -2274,10 +2300,17 @@ private:
         isRegistered = true;
     }
 
-    [[nodiscard]] const AppRule* FindRule(const std::vector<AppRule>& rules, std::wstring_view executablePath) const
+    struct PreparedRuleMatch
     {
-        const std::wstring normalizedPath = NormalizePath(executablePath);
-        const std::wstring executableName = ToLower(GetFileStem(executablePath));
+        const AppRule* Rule{};
+        std::wstring NormalizedPath{};
+        std::wstring ExecutableName{};
+    };
+
+    [[nodiscard]] static std::vector<PreparedRuleMatch> BuildPreparedRuleMatches(const std::vector<AppRule>& rules)
+    {
+        std::vector<PreparedRuleMatch> preparedRules;
+        preparedRules.reserve(rules.size());
         for (const AppRule& rule : rules)
         {
             if (!rule.IsEnabled)
@@ -2285,31 +2318,46 @@ private:
                 continue;
             }
 
-            if (!normalizedPath.empty() && NormalizePath(rule.ExecutablePath) == normalizedPath)
+            preparedRules.push_back(PreparedRuleMatch{
+                &rule,
+                NormalizePath(rule.ExecutablePath),
+                ToLower(GetFileStem(rule.ExecutablePath)) });
+        }
+
+        return preparedRules;
+    }
+
+    [[nodiscard]] static const AppRule* FindRule(const std::vector<PreparedRuleMatch>& preparedRules, std::wstring_view executablePath)
+    {
+        const std::wstring normalizedPath = NormalizePath(executablePath);
+        const std::wstring executableName = ToLower(GetFileStem(executablePath));
+        for (const PreparedRuleMatch& preparedRule : preparedRules)
+        {
+            if (!normalizedPath.empty() && preparedRule.NormalizedPath == normalizedPath)
             {
-                return &rule;
+                return preparedRule.Rule;
             }
 
-            if (!executableName.empty() && ToLower(GetFileStem(rule.ExecutablePath)) == executableName)
+            if (!executableName.empty() && preparedRule.ExecutableName == executableName)
             {
-                return &rule;
+                return preparedRule.Rule;
             }
         }
         return nullptr;
     }
 
-    [[nodiscard]] static std::vector<ScreenDescriptor> GetForbiddenScreens(const AppRule& rule, const std::vector<ScreenDescriptor>& screens)
+    [[nodiscard]] static std::vector<MonitorDescriptor> GetForbiddenMonitors(const AppRule& rule, const std::vector<MonitorDescriptor>& screens)
     {
-        std::vector<ScreenDescriptor> forbiddenScreens;
-        for (const ScreenDescriptor& screen : screens)
+        std::vector<MonitorDescriptor> forbiddenMonitors;
+        for (const MonitorDescriptor& screen : screens)
         {
-            const bool isSelected = rule.TargetScreens.contains(screen.ScreenId) || rule.TargetScreens.contains(screen.RawDeviceName);
+            const bool isSelected = rule.TargetMonitors.contains(screen.MonitorId) || rule.TargetMonitors.contains(screen.RawDeviceName);
             if ((rule.RuleListMode == ListMode::Blacklist && isSelected) || (rule.RuleListMode == ListMode::Whitelist && !isSelected))
             {
-                forbiddenScreens.push_back(screen);
+                forbiddenMonitors.push_back(screen);
             }
         }
-        return forbiddenScreens;
+        return forbiddenMonitors;
     }
 
     void EvaluateCore()
@@ -2322,7 +2370,8 @@ private:
         }
 
         const std::vector<AppRule> rules = m_rules;
-        const std::vector<ScreenDescriptor> screens = EnumerateScreens();
+        const std::vector<PreparedRuleMatch> preparedRules = BuildPreparedRuleMatches(rules);
+        const std::vector<MonitorDescriptor> screens = EnumerateMonitors();
         const std::vector<RunningWindowInfo> windows = EnumerateWindows();
         std::map<std::wstring, OverlayUpdate> overlayUpdates;
         std::vector<ProtectedWindowStatus> statuses;
@@ -2337,7 +2386,7 @@ private:
                 debugEvaluation << L"; ";
             }
 
-            debugEvaluation << screens[index].ScreenId << L'=' << FormatRect(screens[index].Bounds) << L'/' << screens[index].RawDeviceName;
+            debugEvaluation << screens[index].MonitorId << L'=' << FormatRect(screens[index].Bounds) << L'/' << screens[index].RawDeviceName;
         }
 
         debugEvaluation << L"] windows=[";
@@ -2367,7 +2416,7 @@ private:
 
         for (const RunningWindowInfo& window : windows)
         {
-            const AppRule* rule = FindRule(rules, window.ExecutablePath);
+            const AppRule* rule = FindRule(preparedRules, window.ExecutablePath);
             if (rule == nullptr)
             {
                 continue;
@@ -2391,8 +2440,8 @@ private:
                 continue;
             }
 
-            std::vector<std::wstring> intersectingScreens;
-            const std::vector<ScreenDescriptor> forbiddenScreens = GetForbiddenScreens(*rule, screens);
+            std::vector<std::wstring> intersectingMonitors;
+            const std::vector<MonitorDescriptor> forbiddenMonitors = GetForbiddenMonitors(*rule, screens);
 
 #ifdef _DEBUG
             debugEvaluation << L" | matched hwnd=" << FormatHwnd(window.Hwnd)
@@ -2402,20 +2451,20 @@ private:
                 << L" proc={" << FormatProcessSecurityDiagnostics(static_cast<DWORD>(window.ProcessId)) << L"}"
                 << L" window={" << FormatWindowDiagnostics(window.Hwnd) << L"}"
                 << L" forbidden=[";
-            for (size_t index = 0; index < forbiddenScreens.size(); ++index)
+            for (size_t index = 0; index < forbiddenMonitors.size(); ++index)
             {
                 if (index > 0)
                 {
                     debugEvaluation << L',';
                 }
 
-                debugEvaluation << forbiddenScreens[index].ScreenId;
+                debugEvaluation << forbiddenMonitors[index].MonitorId;
             }
             debugEvaluation << L"] intersections=[";
             bool hasDebugIntersection = false;
 #endif
 
-            for (const ScreenDescriptor& screen : forbiddenScreens)
+            for (const MonitorDescriptor& screen : forbiddenMonitors)
             {
                 const NativeRect intersection = Intersect(bounds, screen.Bounds);
                 if (intersection.IsEmpty())
@@ -2429,12 +2478,12 @@ private:
                     debugEvaluation << L", ";
                 }
                 hasDebugIntersection = true;
-                debugEvaluation << screen.ScreenId << L':' << FormatRect(intersection);
+                debugEvaluation << screen.MonitorId << L':' << FormatRect(intersection);
 #endif
 
-                intersectingScreens.push_back(screen.ScreenId);
+                intersectingMonitors.push_back(screen.MonitorId);
                 std::wstringstream key;
-                key << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << L':' << rule->RuleId << L':' << screen.ScreenId;
+                key << std::hex << reinterpret_cast<unsigned long long>(window.Hwnd) << L':' << rule->RuleId << L':' << screen.MonitorId;
                 overlayUpdates[key.str()] = OverlayUpdate{ intersection, rule->RuleEffectType, rule->Effect, window.Hwnd };
             }
 
@@ -2442,9 +2491,9 @@ private:
             debugEvaluation << L']';
 #endif
 
-            if (!intersectingScreens.empty())
+            if (!intersectingMonitors.empty())
             {
-                statuses.push_back(ProtectedWindowStatus{ rule->RuleId, window.ProcessId, window.Hwnd, window.WindowTitle, bounds, std::move(intersectingScreens), rule->RuleEffectType });
+                statuses.push_back(ProtectedWindowStatus{ rule->RuleId, window.ProcessId, window.Hwnd, window.WindowTitle, bounds, std::move(intersectingMonitors), rule->RuleEffectType });
             }
         }
 
@@ -2538,7 +2587,7 @@ ProtectionEngine g_engine;
     const wchar_t* displayName,
     const wchar_t* executablePath,
     int listMode,
-    const wchar_t* targetScreens,
+    const wchar_t* targetMonitors,
     int effectType,
     const wchar_t* solidColor,
     int opacity,
@@ -2550,15 +2599,15 @@ ProtectionEngine g_engine;
     rule.DisplayName = ToWide(displayName);
     rule.ExecutablePath = ToWide(executablePath);
     rule.RuleListMode = listMode == 0 ? ListMode::Whitelist : ListMode::Blacklist;
-    rule.RuleEffectType = static_cast<EffectType>(std::clamp(effectType, 0, 2));
+    rule.RuleEffectType = static_cast<EffectType>(std::clamp(effectType, 0, static_cast<int>(EffectType::PseudoTransparentExperimental)));
     rule.Effect.SolidColor = ToWide(solidColor);
     rule.Effect.Opacity = std::clamp(opacity, 0, 255);
     rule.Effect.BlurRadius = std::max(0, blurRadius);
     rule.IsEnabled = isEnabled != 0;
 
-    for (const std::wstring& screen : SplitPipeList(ToWide(targetScreens)))
+    for (const std::wstring& screen : SplitPipeList(ToWide(targetMonitors)))
     {
-        rule.TargetScreens.insert(screen);
+        rule.TargetMonitors.insert(screen);
     }
 
     return rule;
@@ -2624,14 +2673,14 @@ int __stdcall MpgAddRule(
     const wchar_t* displayName,
     const wchar_t* executablePath,
     int listMode,
-    const wchar_t* targetScreens,
+    const wchar_t* targetMonitors,
     int effectType,
     const wchar_t* solidColor,
     int opacity,
     int blurRadius,
     int isEnabled)
 {
-    g_engine.AddRule(CreateRule(ruleId, displayName, executablePath, listMode, targetScreens, effectType, solidColor, opacity, blurRadius, isEnabled));
+    g_engine.AddRule(CreateRule(ruleId, displayName, executablePath, listMode, targetMonitors, effectType, solidColor, opacity, blurRadius, isEnabled));
     return 0;
 }
 
@@ -2646,9 +2695,9 @@ wchar_t* __stdcall MpgGetRunningWindowsJson()
     return AllocateString(g_engine.GetRunningWindowsJson());
 }
 
-wchar_t* __stdcall MpgGetScreensJson()
+wchar_t* __stdcall MpgGetMonitorsJson()
 {
-    return AllocateString(g_engine.GetScreensJson());
+    return AllocateString(g_engine.GetMonitorsJson());
 }
 
 wchar_t* __stdcall MpgGetSnapshotJson()

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Microsoft.UI.Dispatching;
@@ -131,7 +132,7 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
             GuardConfiguration configuration = _configurationStore.Load();
             _engine.UpdateConfiguration(configuration);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or ObjectDisposedException)
         {
             _log.Error("ElevatedHelper", "高整合性プロセス用ヘルパーの設定更新に失敗しました", exception);
         }
@@ -172,7 +173,10 @@ public sealed class ElevatedOverlayHelperHost : IDisposable
                 Timeout.InfiniteTimeSpan,
                 executeOnlyOnce: true);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (
+            exception is WaitHandleCannotBeOpenedException or
+            UnauthorizedAccessException or
+            IOException)
         {
             _log.Warning("ElevatedHelper", $"終了要求イベントを監視できませんでした: {exception.Message}");
         }
